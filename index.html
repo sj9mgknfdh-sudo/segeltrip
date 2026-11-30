@@ -50,12 +50,12 @@ function settle(bal){const cr=[],de=[],t=[];
   cr[0][1]-=m;de[0][1]-=m;if(!cr[0][1])cr.shift();if(!de[0][1])de.shift()}return t}
 
 // ---------- Firebase (Echtzeit-Synchronisation) ----------
-let db,auth,uidAuth="",unsubs=[],unP=null,BATCH=null;
+let db,auth,uidAuth="",authErr="",unsubs=[],unP=null,BATCH=null;
 const COLS=["crew","checks","shop","stops","exp","meta","plan","duty","pack","recipes"];
 const tripRef=()=>db.collection("trips").doc(S.code),colRef=n=>tripRef().collection(n);
 function start(){if(!CONFIGURED)return render();
  firebase.initializeApp(FIREBASE_CONFIG);db=firebase.firestore();db.enablePersistence({synchronizeTabs:true}).catch(()=>{});auth=firebase.auth();
- auth.onAuthStateChanged(u=>{if(u){uidAuth=u.uid;connect()}});auth.signInAnonymously().catch(e=>toast("Anmeldung fehlgeschlagen: "+e.code));render()}
+ auth.onAuthStateChanged(u=>{if(u){uidAuth=u.uid;connect()}});auth.signInAnonymously().catch(e=>{authErr=e.code||String(e);toast("Anmeldung fehlgeschlagen: "+authErr)});render()}
 function soft(){const a=document.activeElement;if(!a||!["INPUT","TEXTAREA","SELECT"].includes(a.tagName))render()}
 function connect(){if(!S.code||!uidAuth)return;unsubs.forEach(u=>u());unsubs=[];
  COLS.forEach(n=>unsubs.push(colRef(n).onSnapshot(q=>{let x=q.docs.map(d=>({id:d.id,...d.data()}));if(n=="duty")x=x.filter(d=>d.persons&&DUTIES.includes(d.type));S.d[n]=x;soft()},e=>toast("Sync-Fehler ("+n+"): "+e.code))));
@@ -64,7 +64,7 @@ function setMember(){if(S.me&&uidAuth&&S.code)tripRef().collection("members").do
 function listenPrivate(){if(unP)unP();unP=null;if(!S.code)return;
  if(S.admin)unP=colRef("private").onSnapshot(q=>{S.d.private=q.docs.map(d=>({id:d.id,...d.data()}));soft()},()=>{});
  else if(S.me)unP=colRef("private").doc(S.me).onSnapshot(d=>{S.d.private=d.exists?[{id:d.id,...d.data()}]:[];soft()},()=>{})}
-async function claimAdmin(pw){if(!uidAuth)return "Noch nicht bei Firebase angemeldet – ist „Anonym“ unter Authentication aktiviert?";
+async function claimAdmin(pw){if(!uidAuth)return "Noch nicht bei Firebase angemeldet"+(authErr?" ("+authErr+")":"")+" – ist „Anonym“ unter Authentication aktiviert?";
  try{await Promise.race([tripRef().collection("admins").doc(uidAuth).set({pw}),new Promise((_,r)=>setTimeout(()=>r({code:"timeout"}),8000))]);return ""}
  catch(e){const c=e&&e.code;return c=="permission-denied"?"Admin-Passwort abgelehnt. Stimmt es exakt mit den Firestore-Regeln überein, und sind die Regeln veröffentlicht?":c=="timeout"?"Keine Verbindung zu Firebase":"Fehler: "+(c||e)}}
 const uid=()=>db.collection("trips").doc().id,stamp=o=>({...o,by:S.me,at:Date.now()});
@@ -157,13 +157,13 @@ const L=(t,h)=>`<label class="l">${t}${h}</label>`;
 const V={
 trip0(){const m=S.d.meta[0]||{};const days=m.start?Math.ceil((new Date(m.start)-Date.now())/864e5):null;
  return `<div class="c"><h2>${esc(m.name||"Unser Törn")}</h2>${days!=null?`<b>${days>0?`Noch ${days} Tage`:days==0?"Heute geht's los!":"Läuft / vorbei"}</b>`:""}
- ${L("Tripname",`<input id="m_name" placeholder="z. B. Törn Kroatien" value="${esc(m.name)}">`)}
- <div class="r">${L("Start",`<input id="m_start" type="date" value="${m.start||""}">`)}${L("Ende",`<input id="m_end" type="date" value="${m.end||""}">`)}</div>
- <div class="r">${L("Starthafen",`<input id="m_from" value="${esc(m.from)}">`)}${L("Zielhafen",`<input id="m_to" value="${esc(m.to)}">`)}</div>
- ${L("Boot (Name, Typ, Länge)",`<input id="m_boat" value="${esc(m.boat)}">`)}${L("Charterfirma + Kontakt",`<input id="m_charter" value="${esc(m.charter)}">`)}
- ${L("Notfallnummern",`<input id="m_sos" value="${esc(m.sos)}">`)}${L("Budget gesamt (€)",`<input id="m_budget" type="number" value="${m.budget||""}">`)}
- <button class="p" data-a="savemeta">Speichern</button> ${who(m)}</div>`},
-trip(){const h=V.trip0();if(S.admin)return `<div class="c mu">🛡️ Du bist als Admin angemeldet.</div>`+h;return h.replace(/<input /g,"<input disabled ").replace(/<button class="p" data-a="savemeta">Speichern<\/button>/,'<small class="mu">🔒 Nur der Admin kann die Trip-Daten ändern.</small>')},
+ ${L("Tripname",`<input id="m_name" data-c="meta" data-id="main" data-f="name" placeholder="z. B. Törn Kroatien" value="${esc(m.name)}">`)}
+ <div class="r">${L("Start",`<input id="m_start" data-c="meta" data-id="main" data-f="start" type="date" value="${m.start||""}">`)}${L("Ende",`<input id="m_end" data-c="meta" data-id="main" data-f="end" type="date" value="${m.end||""}">`)}</div>
+ <div class="r">${L("Starthafen",`<input id="m_from" data-c="meta" data-id="main" data-f="from" value="${esc(m.from)}">`)}${L("Zielhafen",`<input id="m_to" data-c="meta" data-id="main" data-f="to" value="${esc(m.to)}">`)}</div>
+ ${L("Boot (Name, Typ, Länge)",`<input id="m_boat" data-c="meta" data-id="main" data-f="boat" value="${esc(m.boat)}">`)}${L("Charterfirma + Kontakt",`<input id="m_charter" data-c="meta" data-id="main" data-f="charter" value="${esc(m.charter)}">`)}
+ ${L("Notfallnummern",`<input id="m_sos" data-c="meta" data-id="main" data-f="sos" value="${esc(m.sos)}">`)}${L("Budget gesamt (€)",`<input id="m_budget" data-c="meta" data-id="main" data-f="budget" type="number" value="${m.budget||""}">`)}
+ <small class="mu">Änderungen werden automatisch gespeichert.</small> ${who(m)}</div>`},
+trip(){const h=V.trip0();if(S.admin)return `<div class="c mu">🛡️ Du bist als Admin angemeldet.</div>`+h;return h.replace(/<input /g,"<input disabled ").replace(/<small class="mu">Änderungen werden automatisch gespeichert\.<\/small>/,'<small class="mu">🔒 Nur der Admin kann die Trip-Daten ändern.</small>')},
 crew(){return `<div class="c">${S.admin?`<h3>Person hinzufügen</h3><div class="r"><input id="cr_n" placeholder="Name"><button class="s p" data-a="addcrew">+</button></div>`:""}<div class="r"><button data-a="exportcrew">Crewliste (CSV)</button></div></div>
  <div class="c r"><button data-a="logout">Person wechseln</button><button data-a="leave">Trip verlassen</button></div><h3>Crew (${S.d.crew.length})</h3>`+
  S.d.crew.map(p=>{const PV=(k,t,ty)=>(S.admin||p.id==S.me)?`<label class="l">${t}<input data-c="private" data-f="${k}" data-id="${p.id}" ${ty?`type="${ty}"`:""} value="${esc((S.d.private.find(z=>z.id==p.id)||{})[k])}"></label>`:"";const F=(k,t,ty,w)=>`<label class="l${w?" w":""}">${t}<input data-c="crew" data-f="${k}" data-id="${p.id}" ${ty?`type="${ty}"`:""} value="${esc(p[k])}"></label>`;
@@ -319,7 +319,7 @@ document.addEventListener("change",e=>{const t=e.target;
  if(t.dataset.recipe){const r=S.d.recipes.find(y=>y.id==t.value);upd("plan",t.dataset.date,{dish:r?r.name:"",rid:r?r.id:"",shopped:false});return}
  if(t.dataset.duty){const d=t.dataset.date,ty=t.dataset.duty,cur=(S.d.duty.find(y=>y.id==d+"_"+ty)||{}).persons||[],ps=[cur[0]||"",cur[1]||""];ps[+t.dataset.k]=t.value;
   const c=ps.filter(Boolean);if(c.length)setDuty(d,ty,c);else delDuty(d,ty);save();return}
- const f=t.dataset.f;if(!f)return;const col=t.dataset.c||(["role","diet"].includes(f)?"crew":"checks");upd(col,t.dataset.id,{[f]:t.value,...(col=="plan"&&f=="dish"?{rid:"",shopped:false}:{})})});
+ const f=t.dataset.f;if(!f)return;const col=t.dataset.c||(["role","diet"].includes(f)?"crew":"checks");if(col=="meta")toast("Gespeichert ✓");upd(col,t.dataset.id,{[f]:(f=="budget"?+t.value||0:t.value),...(col=="plan"&&f=="dish"?{rid:"",shopped:false}:{})})});
 document.addEventListener("toggle",e=>{const d=e.target;if(d.dataset&&d.dataset.oc){S.oc=S.oc||{};S.oc[d.dataset.oc]=d.open}},true);
 function sure(k){if(S.arm==k){S.arm=null;return true}S.arm=k;render();setTimeout(()=>{if(S.arm==k){S.arm=null;render()}},4000);return false}
 function toast(m){let t=$("#toast");if(!t){t=document.createElement("div");t.id="toast";t.style.cssText="position:fixed;left:12px;right:12px;bottom:84px;background:#14212b;color:#fff;padding:12px;border-radius:10px;z-index:9999;text-align:center";document.body.appendChild(t)}t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",Math.max(3500,m.length*60))}

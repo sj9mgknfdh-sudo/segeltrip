@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Segeltrip</title><meta name="theme-color" content="#0b5c8a">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--bg:#f4f7fa;--card:#fff;--tx:#14212b;--ac:#0b5c8a;--mu:#6b7c88;--bd:#dce4ea;--bad:#c0392b;--ok:#1e8e4e}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1419;--card:#17222b;--tx:#e6eef3;--ac:#4fb0e8;--mu:#8fa3b0;--bd:#2a3a46}}
+*{box-sizing:border-box}body{margin:0;font:16px system-ui,sans-serif;background:var(--bg);color:var(--tx);padding-bottom:76px}
+main{max-width:720px;margin:auto;padding:12px}
+.c{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:10px 0}
+h2{margin:8px 0}h3{margin:4px 0}small,.mu{color:var(--mu)}
+input,select,textarea,button{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:12px;margin:3px 0;max-width:100%}
+input,select,textarea{width:100%}button{cursor:pointer;min-height:44px}
+button.p{background:var(--ac);color:#fff;border:0}button.x{color:var(--bad)}
+.r{display:flex;gap:8px;align-items:center}.r>*{flex:1}.r>.s{flex:0 0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--bd)}
+nav{overflow-x:auto}nav button{flex:0 0 auto;min-width:78px;border:0;border-radius:0;padding:10px 2px;font-size:13px;background:none}nav .on{color:var(--ac);font-weight:700}
+.done{text-decoration:line-through;opacity:.5}#map{height:55vh;border-radius:12px}
+.bar{height:8px;background:var(--bd);border-radius:4px}.bar i{display:block;height:8px;background:var(--ok);border-radius:4px}
+.l{display:block;font-size:13px;color:var(--mu);margin-top:6px}.l input{margin-top:2px}details.c{padding:6px 12px}summary{cursor:pointer;min-height:36px;display:flex;align-items:center;gap:6px}.g{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.g .w{grid-column:1/-1}.g input,.g select{padding:8px;margin:1px 0}.duty{background:rgba(11,92,138,.14);border-left:6px solid var(--ac);border-radius:8px;padding:10px 12px;margin:8px 0}.duty>b{font-size:18px;display:block}.duty .pt{font-size:17px;display:block;margin-top:3px}.M{color:var(--bad)}.F{color:#d68910}
+</style></head><body>
+<main id="app"></main><nav id="nav"></nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+// ====================================================================================
+// ===== Firebase-Konfiguration: Firebase-Konsole > Projekteinstellungen > Web-App =====
+const FIREBASE_CONFIG={apiKey:"AIzaSyAhJ-ssU95rCo60L3zenqhjnh9fhZYw8Z8",authDomain:"segel-app.firebaseapp.com",projectId:"Dsegel-app",appId:"1:798923362522:web:ab2e6c400141b2fb2455e3"};
+const CONFIGURED=!FIREBASE_CONFIG.apiKey.startsWith("DEIN");
+// =====================================================================================
+const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const eur=c=>(c/100).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
+const S={tab:"trip",code:localStorage.code||"",me:localStorage.me||"",admin:false,d:{crew:[],checks:[],shop:[],stops:[],exp:[],meta:[],plan:[],duty:[],pack:[],recipes:[],private:[]}};
+const TABS=[["trip","⚓ Trip"],["crew","👥 Crew"],["plan","📅 Plan"],["rec","🍳 Rezepte"],["pack","🎒 Packen"],["check","✅ Check"],["shop","🛒 Einkauf"],["map","🗺️ Karte"],["cost","💶 Kosten"]];
+let map;
+
+// ---------- Abrechnung (reine Logik, cent-genau) ----------
+function splitEqual(cents,ids){const n=ids.length,b=Math.floor(cents/n),r=cents-b*n,o={};ids.forEach((id,i)=>o[id]=b+(i<r?1:0));return o}
+function balances(exps,crew){const bal={};crew.forEach(p=>bal[p.id]=0);
+ exps.forEach(e=>{bal[e.payer]=(bal[e.payer]||0)+e.cents;for(const[k,v]of Object.entries(e.shares||{}))bal[k]=(bal[k]||0)-v});return bal}
+function settle(bal){const cr=[],de=[],t=[];
+ for(const[k,v]of Object.entries(bal)){if(v>0)cr.push([k,v]);else if(v<0)de.push([k,-v])}
+ while(cr.length&&de.length){cr.sort((a,b)=>b[1]-a[1]);de.sort((a,b)=>b[1]-a[1]);
+  const m=Math.min(cr[0][1],de[0][1]);t.push({from:de[0][0],to:cr[0][0],cents:m});
+  cr[0][1]-=m;de[0][1]-=m;if(!cr[0][1])cr.shift();if(!de[0][1])de.shift()}return t}
+
+// ---------- Firebase (Echtzeit-Synchronisation) ----------
+let db,auth,uidAuth="",unsubs=[],unP=null,BATCH=null;
+const COLS=["crew","checks","shop","stops","exp","meta","plan","duty","pack","recipes"];
+const tripRef=()=>db.collection("trips").doc(S.code),colRef=n=>tripRef().collection(n);
+function start(){if(!CONFIGURED)return render();
+ firebase.initializeApp(FIREBASE_CONFIG);db=firebase.firestore();db.enablePersistence({synchronizeTabs:true}).catch(()=>{});auth=firebase.auth();
+ auth.onAuthStateChanged(u=>{if(u){uidAuth=u.uid;connect()}});auth.signInAnonymously().catch(e=>toast("Anmeldung fehlgeschlagen: "+e.code));render()}
+function soft(){const a=document.activeElement;if(!a||!["INPUT","TEXTAREA","SELECT"].includes(a.tagName))render()}
+function connect(){if(!S.code||!uidAuth)return;unsubs.forEach(u=>u());unsubs=[];
+ COLS.forEach(n=>unsubs.push(colRef(n).onSnapshot(q=>{let x=q.docs.map(d=>({id:d.id,...d.data()}));if(n=="duty")x=x.filter(d=>d.persons&&DUTIES.includes(d.type));S.d[n]=x;soft()},e=>toast("Sync-Fehler ("+n+"): "+e.code))));
+ tripRef().collection("admins").doc(uidAuth).get().then(d=>{if(d.exists)S.admin=true;listenPrivate();soft()}).catch(()=>listenPrivate());setMember()}
+function setMember(){if(S.me&&uidAuth&&S.code)tripRef().collection("members").doc(uidAuth).set({pid:S.me}).then(listenPrivate).catch(()=>{})}
+function listenPrivate(){if(unP)unP();unP=null;if(!S.code)return;
+ if(S.admin)unP=colRef("private").onSnapshot(q=>{S.d.private=q.docs.map(d=>({id:d.id,...d.data()}));soft()},()=>{});
+ else if(S.me)unP=colRef("private").doc(S.me).onSnapshot(d=>{S.d.private=d.exists?[{id:d.id,...d.data()}]:[];soft()},()=>{})}
+async function claimAdmin(pw){try{await Promise.race([tripRef().collection("admins").doc(uidAuth).set({pw}),new Promise((_,r)=>setTimeout(()=>r(0),8000))]);return true}catch(e){return false}}
+const uid=()=>db.collection("trips").doc().id,stamp=o=>({...o,by:S.me,at:Date.now()});
+function wr(del,ref,data){if(BATCH){del?BATCH.delete(ref):BATCH.set(ref,data,{merge:true});return}
+ (del?ref.delete():ref.set(data,{merge:true})).catch(e=>toast("Speichern fehlgeschlagen: "+e.code))}
+function add(c,o){const ref=colRef(c).doc();wr(0,ref,stamp(o));return ref.id}
+function upd(c,id,o){wr(0,colRef(c).doc(id),stamp(o))}
+function del(c,id){wr(1,colRef(c).doc(id))}
+function batch(fn){BATCH=db.batch();const b=BATCH;try{fn()}finally{BATCH=null;b.commit().catch(e=>toast("Speichern fehlgeschlagen: "+e.code))}}
+function save(){render()}
+const nm=id=>(S.d.crew.find(p=>p.id===id)||{}).name||"?";
+const who=o=>o.by?`<small class="mu">${esc(nm(o.by))} · ${new Date(o.at).toLocaleString("de-DE",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</small>`:"";
+
+// ---------- Views ----------
+function login(){
+ if(!CONFIGURED)return `<div class="c"><h2>⚙️ Firebase noch nicht eingerichtet</h2>Trage die Firebase-Konfiguration oben in der Datei bei <b>FIREBASE_CONFIG</b> ein.</div>`;
+ if(!S.code)return `<div class="c"><h2>⛵ Segeltrip</h2>${L("Trip-Passwort",`<input id="code" autocomplete="off">`)}<button class="p" data-a="setcode">Weiter</button></div>`;
+ const opts=S.d.crew.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("");
+ return `<div class="c"><h2>⛵ Segeltrip</h2>
+ <select id="who"><option value="">– Wer bist du? –</option>${opts}</select>
+ <input id="newname" placeholder="… oder neuer Name (nur Admin)">${S.admin?"":L("Admin-Passwort (nur für Admins)",`<input id="adm" type="password" autocomplete="off">`)}<button class="p" data-a="join">Los</button>
+ <button data-a="leave">Anderes Trip-Passwort</button></div>`}
+
+const DUTIES=["Frühstück zubereiten","Frühstück abspülen","Mittagsnack zubereiten","Mittagsnack abspülen","Abendessen zubereiten","Abendessen abspülen","Reinigung Innen","Reinigung Außen"];
+const CONF={1:0,3:2,5:4,7:6};
+const PACK={"Dokumente & Geld":["Personalausweis / Reisepass","Führerschein / Funkzeugnis (falls vorhanden)","Krankenversicherungskarte","Bargeld / Bankkarte"],
+"Kleidung":["Ölzeug / wasserdichte Jacke","Rutschfeste Segel-/Bootsschuhe","Fleece / warmer Pullover","Mütze & Sonnenhut","Badesachen","Handtuch","Segelhandschuhe","Wechselkleidung (Tage × Wetter)"],
+"Schlafen":["Schlafsack / Bettzeug","Kleines Kissen"],
+"Hygiene & Medizin":["Sonnencreme","Persönliche Medikamente","Mittel gegen Seekrankheit","Zahnbürste & Kulturbeutel"],
+"Technik":["Handy + Ladekabel","Powerbank","Stirnlampe","Wasserdichte Handyhülle"],
+"Sonstiges":["Sonnenbrille mit Band","Weiche Tasche statt Hartschalenkoffer","Spiele / Bluetooth-Box"]};
+const CREW0=["Moritz Beck","Moritz Eder","Philipp","Marius","Melina","Anna","Amelie","Flavia"];
+function days(){const m=S.d.meta[0]||{};if(!m.start||!m.end)return[];const o=[],e=new Date(m.end);for(let d=new Date(m.start),i=0;d<=e&&i<14;d.setUTCDate(d.getUTCDate()+1),i++)o.push(d.toISOString().slice(0,10));return o}
+const isRest=d=>/restaurant/i.test((S.d.plan.find(x=>x.id==d)||{}).dish||"");
+function setDuty(d,t,ps){upd("duty",d+"_"+t,{date:d,type:t,persons:ps})}
+function delDuty(d,t){del("duty",d+"_"+t)}
+function autoDuty(){const crew=S.d.crew.map(p=>p.id);if(!crew.length)return;const tot={},typ={},par={};crew.forEach(c=>{tot[c]=0;typ[c]={};par[c]={}});
+ days().forEach(d=>{const use={},got=[];crew.forEach(c=>use[c]=0);
+  DUTIES.forEach((t,i)=>{if((i==4||i==5)&&isRest(d)){got[i]=[];delDuty(d,t);return}
+   const bad=new Set(CONF[i]!=null?got[CONF[i]]||[]:[]);
+   const key=(c,f)=>[bad.has(c)?1:0,use[c],tot[c],f?par[f][c]||0:0,typ[c][t]||0];
+   const cmp=f=>(a,b)=>{const x=key(a,f),y=key(b,f);for(let k=0;k<x.length;k++)if(x[k]!=y[k])return x[k]-y[k];return 0};
+   const p1=crew.slice().sort(cmp())[0],p2=crew.filter(c=>c!=p1).sort(cmp(p1))[0],ps=[p1,p2].filter(Boolean);got[i]=ps;
+   ps.forEach(c=>{use[c]++;tot[c]++;typ[c][t]=(typ[c][t]||0)+1});
+   if(ps.length==2){par[p1][p2]=(par[p1][p2]||0)+1;par[p2][p1]=(par[p2][p1]||0)+1}
+   setDuty(d,t,ps)})})}
+// REZEPTE
+const UN={kg:"kg",g:"g",ml:"ml",l:"l",el:"EL",tl:"TL",stk:"Stk",dose:"Dose",dosen:"Dose",pck:"Pck",bund:"Bund"};
+function parseIng(t){return String(t||"").split("\n").map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|EL|TL|Stk|Dosen|Dose|Pck|Bund)?\.?\s+(.+)$/i);return m?{q:parseFloat(m[1].replace(",",".")),u:m[2]?UN[m[2].toLowerCase()]:"",n:m[3]}:{q:0,u:"",n:x}})}
+function fq(q,u){if(["Stk","Dose","Pck","Bund"].includes(u))q=Math.ceil(q-1e-9);else if(q>=100)q=Math.round(q/10)*10;else q=Math.round(q*10)/10;return String(q).replace(".",",")}
+const qs=(q,u)=>q?fq(q,u)+(u?" "+u:""):"";
+function addIng(r,n){const f=n/(+r.portions||4);let c=0;const st=BATCH||{},cur=st.cur=st.cur||S.d.shop.map(x=>({...x}));
+ parseIng(r.ingText).forEach(i=>{const q=i.q*f;let x=cur.find(y=>!y.done&&y.text.toLowerCase()==i.n.toLowerCase()&&(y.u||"")==i.u&&y.q!=null);
+  if(x){x.q+=q;x.qty=qs(x.q,x.u)}else{x={id:uid(),text:i.n,q,u:i.u,qty:qs(q,i.u),cat:"Rezept",done:false};cur.push(x)}
+  const {id,...o}=x;upd("shop",id,o);c++});return c}
+const SYN={lakto:["lakto","milch","käse","joghurt","butter","sahne","parmesan","halloumi"],gluten:["gluten","weizen","nudel","spaghetti","brot","brötchen","mehl"],nuss:["nuss","nüsse"],fisch:["fisch","lachs","thunfisch"],soja:["soja"]};SYN.milch=SYN.lakto;
+const STOP=["keine","kein","ohne","allergie","unverträglichkeit","intoleranz","vegetarisch","vegan"];
+function warn(r){const txt=((r.ingText||"")+" "+(r.allergens||"")).toLowerCase(),w=[];S.d.crew.forEach(p=>{const d=(p.diet||"").toLowerCase();if(!d)return;
+ if(/veg/.test(d)&&!/veg/i.test(r.tags||"")){w.push(p.name+": nicht vegetarisch");return}
+ const terms=d.split(/[,;/\s]+/).flatMap(x=>{const k=Object.keys(SYN).find(k=>x.startsWith(k));return k?SYN[k]:(x.length>3&&!STOP.includes(x)?[x]:[])});
+ if(terms.some(t=>txt.includes(t)))w.push(p.name+": "+p.diet)});return w}
+const SEEDR=[
+{name:"Veggie Burrito Bowl",portions:4,time:"30",tags:"vegetarisch, Abendessen",allergens:"Milch",ingText:"300 g Reis\n1 Dose Mais\n1 Dose Kidneybohnen\n2 Stk Paprika\n2 Stk Avocado\n1 Stk Zwiebel\n1 Stk Limette\n200 g Salsa\n100 g Reibekäse",steps:"Reis kochen. Bohnen und Mais erhitzen, Paprika und Zwiebel anbraten.\nAlles in Schalen schichten, mit Avocado, Salsa, Käse und Limettensaft toppen."},
+{name:"Chili sin Carne",portions:4,time:"40",tags:"vegetarisch, vegan, einfach bei Seegang",allergens:"",ingText:"2 Dose Kidneybohnen\n1 Dose Mais\n2 Dose Tomaten (gehackt)\n2 Stk Zwiebel\n2 Stk Paprika\n2 Stk Knoblauchzehe\n2 EL Tomatenmark\n2 TL Chilipulver\n250 g Reis",steps:"Zwiebel, Knoblauch und Paprika anbraten, Tomatenmark und Gewürze zugeben.\nTomaten, Bohnen und Mais zufügen, 20 Min. köcheln. Mit Reis servieren."},
+{name:"Pasta Pomodoro",portions:4,time:"25",tags:"vegetarisch, einfach bei Seegang",allergens:"Gluten, Milch",ingText:"400 g Spaghetti\n2 Dose Tomaten (gehackt)\n2 Stk Zwiebel\n2 Stk Knoblauchzehe\n2 EL Olivenöl\n50 g Parmesan",steps:"Nudeln kochen. Zwiebel und Knoblauch in Öl anschwitzen, Tomaten zugeben, 10 Min. köcheln.\nMit Nudeln mischen, Parmesan darüber."},
+{name:"Veggie Döner",portions:4,time:"30",tags:"vegetarisch, Abendessen",allergens:"Gluten, Milch",ingText:"4 Stk Fladenbrot\n400 g Halloumi\n1 Stk Salatgurke\n3 Stk Tomate\n1 Stk Zwiebel\n200 g Joghurt",steps:"Halloumi in Streifen braten. Gemüse schneiden, Joghurt würzen.\nFladenbrot füllen."},
+{name:"Burger",portions:4,time:"30",tags:"Abendessen",allergens:"Gluten, Milch",ingText:"4 Stk Burgerbrötchen\n500 g Rinderhack\n4 Stk Käsescheibe\n2 Stk Tomate\n1 Stk Zwiebel\n1 Stk Salat",steps:"Hack zu Patties formen und braten, Käse darauf schmelzen.\nBrötchen toasten und belegen."},
+{name:"Overnight Oats",portions:4,time:"10",tags:"vegetarisch, Frühstück, einfach bei Seegang",allergens:"Gluten, Milch",ingText:"200 g Haferflocken\n600 ml Milch\n200 g Joghurt\n2 Stk Banane\n2 EL Honig",steps:"Abends alles mischen, über Nacht kühl stellen. Morgens mit Obst servieren."}];
+// /REZEPTE
+const gv=(p,k)=>["idnr","dob"].includes(k)?(S.d.private.find(z=>z.id==p.id)||{})[k]:p[k];
+// PLANPDF
+let DL=null;(async()=>{try{DL=await window.claude.use("downloads")}catch(e){}})();
+function planPdf(){const J=window.jspdf;if(!J||!J.jsPDF)return toast("PDF-Bibliothek nicht geladen – Internet nötig");
+ const D=days();if(!D.length)return toast("Erst Start- und Enddatum im Trip-Tab setzen");
+ const m=S.d.meta[0]||{},pn=d=>S.d.plan.find(y=>y.id==d)||{},names=ids=>(ids||[]).map(nm).join(" & "),du=(d,t)=>(S.d.duty.find(x=>x.id==d+"_"+t)||{}).persons;
+ const hasE=D.some(d=>pn(d).from||pn(d).to),gi=1+(hasE?1:0)+5;
+ const head=["Tag"].concat(hasE?["Etappe"]:[],DUTIES.slice(0,5),["Gericht"],DUTIES.slice(5));
+ const body=D.map(d=>{const x=pn(d),r=isRest(d),dt=new Date(d+"T12:00"),row=[dt.toLocaleDateString("de-DE",{weekday:"long"})+"\n"+dt.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"})];
+  if(hasE)row.push((x.from||"")+(x.to?" - "+x.to:"")+(x.nm?"\n"+x.nm+" sm":""));
+  DUTIES.forEach((t,i)=>{if(i==5)row.push(r?"-":(x.dish||""));row.push(r&&(i==4||i==5)?"Restaurant":names(du(d,t)))});return row});
+ const doc=new J.jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
+ doc.setFontSize(14);doc.text((m.name||"Segeltrip")+" - Dienstplan",14,12);
+ doc.setFontSize(9);doc.text(((m.start&&m.end)?new Date(m.start).toLocaleDateString("de-DE")+" bis "+new Date(m.end).toLocaleDateString("de-DE"):"")+"   Erstellt am "+new Date().toLocaleDateString("de-DE"),14,17.5);
+ doc.autoTable({head:[head],body,startY:21,margin:{left:10,right:10},styles:{fontSize:7.5,cellPadding:1.8,lineColor:[0,0,0],lineWidth:.1,valign:"middle",textColor:[0,0,0]},
+  headStyles:{fillColor:[107,184,196],fontStyle:"bold"},columnStyles:{0:{fontStyle:"bold",cellWidth:21}},
+  didParseCell:h=>{if(h.section=="body"&&h.column.index==gi)h.cell.styles.fillColor=[242,192,64]}});
+ const name="Dienstplan.pdf";
+ if(DL)DL.save({filename:name,data:doc.output("blob")}).catch(e=>{if(!e||e.code!="declined")toast("Speichern nicht möglich")});else doc.save(name)}
+// /PLANPDF
+const L=(t,h)=>`<label class="l">${t}${h}</label>`;
+const V={
+trip0(){const m=S.d.meta[0]||{};const days=m.start?Math.ceil((new Date(m.start)-Date.now())/864e5):null;
+ return `<div class="c"><h2>${esc(m.name||"Unser Törn")}</h2>${days!=null?`<b>${days>0?`Noch ${days} Tage`:days==0?"Heute geht's los!":"Läuft / vorbei"}</b>`:""}
+ ${L("Tripname",`<input id="m_name" placeholder="z. B. Törn Kroatien" value="${esc(m.name)}">`)}
+ <div class="r">${L("Start",`<input id="m_start" type="date" value="${m.start||""}">`)}${L("Ende",`<input id="m_end" type="date" value="${m.end||""}">`)}</div>
+ <div class="r">${L("Starthafen",`<input id="m_from" value="${esc(m.from)}">`)}${L("Zielhafen",`<input id="m_to" value="${esc(m.to)}">`)}</div>
+ ${L("Boot (Name, Typ, Länge)",`<input id="m_boat" value="${esc(m.boat)}">`)}${L("Charterfirma + Kontakt",`<input id="m_charter" value="${esc(m.charter)}">`)}
+ ${L("Notfallnummern",`<input id="m_sos" value="${esc(m.sos)}">`)}${L("Budget gesamt (€)",`<input id="m_budget" type="number" value="${m.budget||""}">`)}
+ <button class="p" data-a="savemeta">Speichern</button> ${who(m)}</div>`},
+trip(){const h=V.trip0();if(S.admin)return `<div class="c mu">🛡️ Du bist als Admin angemeldet.</div>`+h;return h.replace(/<input /g,"<input disabled ").replace(/<button class="p" data-a="savemeta">Speichern<\/button>/,'<small class="mu">🔒 Nur der Admin kann die Trip-Daten ändern.</small>')},
+crew(){return `<div class="c">${S.admin?`<h3>Person hinzufügen</h3><div class="r"><input id="cr_n" placeholder="Name"><button class="s p" data-a="addcrew">+</button></div>`:""}<div class="r">${S.admin?`<button data-a="seedcrew">Crew vom Vorjahr laden</button>`:""}<button data-a="exportcrew">Crewliste (CSV)</button></div></div>
+ <div class="c r"><button data-a="logout">Person wechseln</button><button data-a="leave">Trip verlassen</button></div><h3>Crew (${S.d.crew.length})</h3>`+
+ S.d.crew.map(p=>{const PV=(k,t,ty)=>(S.admin||p.id==S.me)?`<label class="l">${t}<input data-c="private" data-f="${k}" data-id="${p.id}" ${ty?`type="${ty}"`:""} value="${esc((S.d.private.find(z=>z.id==p.id)||{})[k])}"></label>`:"";const F=(k,t,ty,w)=>`<label class="l${w?" w":""}">${t}<input data-c="crew" data-f="${k}" data-id="${p.id}" ${ty?`type="${ty}"`:""} value="${esc(p[k])}"></label>`;
+ return `<details class="c" data-oc="${p.id}" ${S.oc&&S.oc[p.id]?"open":""}><summary><b>${esc(p.name)}</b>${p.id==S.me?" (du)":""} <small class="mu">· ${esc(p.role||"Crew")}${p.arr?" · "+esc(p.arr):""}</small></summary>
+ <div class="g">${F("name","Name")}<label class="l">Rolle<select data-c="crew" data-f="role" data-id="${p.id}">${["Crew","Skipper","Co-Skipper"].map(r=>`<option ${p.role==r?"selected":""}>${r}</option>`).join("")}</select></label>
+ ${PV("dob","Geburtsdatum","date")}${PV("idnr","Nr. Personalausweis")}${F("addr","Anschrift",0,1)}${F("city","Wohnort",0,1)}${F("emerg","Notfallkontakt und Nummer",0,1)}${F("arr","Anreise mit (Name / woher)",0,1)}${F("diet","Ernährung / Allergien",0,1)}</div>
+ ${S.admin?`<button class="x" data-a="delcrew" data-id="${p.id}">${S.arm=="c"+p.id?"Sicher?":"Person entfernen"}</button>`:""}</details>`}).join("")},
+plan(){const D=days();if(!D.length)return `<div class="c">Bitte zuerst im Trip-Tab Start- und Enddatum eintragen.</div>`;
+ const pn=id=>S.d.plan.find(x=>x.id==id)||{},du=(d,t)=>(S.d.duty.find(x=>x.id==d+"_"+t)||{}).persons||[];
+ const opts=sel=>`<option value="">–</option>`+S.d.crew.map(p=>`<option value="${p.id}" ${p.id==sel?"selected":""}>${esc(p.name)}</option>`).join("");
+ const f=(d,k,ph,v)=>`<input data-c="plan" data-id="${d}" data-f="${k}" placeholder="${ph}" value="${esc(v)}">`;
+ return `<div class="c r">${S.admin?`<button class="p" data-a="autoduty">⚖️ Fair automatisch verteilen</button>`:""}<button data-a="mine">${S.mine?"Alle Tage zeigen":"Nur mein Plan"}</button></div>
+ <div class="c r"><button data-a="planpdf">📄 Plan als PDF exportieren</button></div>
+ <div class="c r"><button data-a="plan2shop">🛒 Zutaten der geplanten Rezepte → Einkaufsliste</button></div>
+ ${S.admin?`<div class="c r"><button class="x" data-a="clearduty">${S.arm=="duty"?"Wirklich löschen?":"Alle Dienste löschen"}</button></div>`:""}`+(S.mine?`<div class="c"><b>Mein Plan: ${esc(nm(S.me))}</b> <span class="mu">· ${S.d.duty.filter(x=>x.persons.includes(S.me)).length} Dienste</span></div>`:"")+
+ D.map((d,i)=>{const mine=DUTIES.filter(t=>du(d,t).includes(S.me));if(S.mine&&!mine.length)return"";const x=pn(d),rest=isRest(d);
+ const row=t=>S.mine?"":`<div class="r"><span style="flex:1.4">${t}</span>${[0,1].map(k=>`<select data-duty="${t}" data-k="${k}" data-date="${d}">${opts(du(d,t)[k])}</select>`).join("")}</div>`;
+ if(S.mine)return `<div class="c"><h3>${new Date(d+"T12:00").toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"2-digit"})} · Tag ${i+1}</h3>`+mine.map(t=>{const pt=du(d,t).filter(q=>q!=S.me).map(nm);return `<div class="duty"><b>${t}</b><span class="pt">${pt.length?"👥 mit <b>"+pt.map(esc).join(" & ")+"</b>":"allein"}</span></div>`}).join("")+`${x.from||x.to?`<small class="mu">⛵ ${esc(x.from||"")}${x.to?" - "+esc(x.to):""}${x.nm?" · "+esc(x.nm)+" sm":""}</small><br>`:""}${x.dish?`<small class="mu">🍽️ ${esc(x.dish)}</small>`:""}</div>`;
+ return `<div class="c"><h3>${new Date(d+"T12:00").toLocaleDateString("de-DE",{weekday:"long",day:"2-digit",month:"2-digit"})} · Tag ${i+1}</h3>
+ ${S.mine?`<b>${mine.join(" · ")||"Keine Dienste"}</b>`:""}
+ <div class="r">${f(d,"from","Von",x.from)}${f(d,"to","Nach",x.to)}</div>${f(d,"nm","Distanz (sm)",x.nm)}
+ ${row(DUTIES[0])}${row(DUTIES[1])}${row(DUTIES[2])}${row(DUTIES[3])}
+ ${f(d,"dish","Gericht Abendessen (oder: Restaurant)",x.dish)}${S.mine?"":`<select data-recipe="1" data-date="${d}"><option value="">Rezept wählen…</option>${S.d.recipes.map(r=>`<option value="${r.id}" ${x.rid==r.id?"selected":""}>${esc(r.name)}</option>`).join("")}</select>${x.shopped?`<small class="mu">🛒 Zutaten stehen auf der Einkaufsliste</small>`:""}`}
+ ${rest?`<small class="mu">Restaurant – keine Abendessen-Dienste</small>`:row(DUTIES[4])+row(DUTIES[5])}${row(DUTIES[6])}${row(DUTIES[7])}${f(d,"notes","Notizen",x.notes)}</div>`}).join("")},
+rec(){const n=S.persons||S.d.crew.length||4,veg=r=>/veg/i.test(r.tags||""),R=S.d.recipes.filter(r=>!S.vegf||veg(r));
+ const G=(r,k,t,ty,w)=>`<label class="l${w?" w":""}">${t}<input data-c="recipes" data-f="${k}" data-id="${r.id}" ${ty?`type="${ty}"`:""} value="${esc(r[k])}"></label>`;
+ const T=(r,k,t)=>`<label class="l w">${t}<textarea rows="4" data-c="recipes" data-f="${k}" data-id="${r.id}">${esc(r[k])}</textarea></label>`;
+ return `<div class="c"><div class="r"><label class="l">Für Personen<input type="number" min="1" data-persons="1" value="${n}"></label><button data-a="vegf">${S.vegf?"Alle Rezepte":"🌱 Nur vegetarisch"}</button></div>
+ <div class="r"><button data-a="seedrec">Beispielrezepte laden</button><button class="p" data-a="plan2shop">🛒 Aus Wochenplan</button></div></div>
+ <details class="c"><summary><b>➕ Neues Rezept</b></summary><div class="g">
+ <label class="l w">Name<input id="rc_n"></label><label class="l">Portionen<input id="rc_p" type="number" value="4"></label><label class="l">Zeit (Min)<input id="rc_t" type="number"></label>
+ <label class="l w">Tags (z. B. vegetarisch, Frühstück, einfach bei Seegang)<input id="rc_g"></label><label class="l w">Allergene<input id="rc_a"></label>
+ <label class="l w">Zutaten – eine pro Zeile: Menge Einheit Name (z. B. 200 g Reis)<textarea id="rc_i" rows="5"></textarea></label>
+ <label class="l w">Zubereitung<textarea id="rc_s" rows="4"></textarea></label></div><button class="p" data-a="addrec">Rezept speichern</button></details>`+
+ (R.map(r=>{const w=warn(r),f=n/(+r.portions||4);return `<details class="c" data-oc="${r.id}" ${S.oc&&S.oc[r.id]?"open":""}><summary><b>${esc(r.name)}</b> <small class="mu">· ${r.time?esc(r.time)+" Min · ":""}${esc(r.tags)}</small>${w.length?" ⚠️":""}</summary>
+ ${w.length?`<div class="M">⚠️ ${w.map(esc).join(" · ")}</div>`:""}${r.allergens?`<small class="mu">Allergene: ${esc(r.allergens)}</small>`:""}
+ <p><b>Zutaten für ${n} Personen</b></p><ul>${parseIng(r.ingText).map(i=>`<li>${esc(qs(i.q*f,i.u))} ${esc(i.n)}</li>`).join("")}</ul>
+ <p style="white-space:pre-line">${esc(r.steps)}</p>
+ <button class="p" data-a="rec2shop" data-id="${r.id}">🛒 Zutaten auf Einkaufsliste</button>
+ <details><summary>Bearbeiten</summary><div class="g">${G(r,"name","Name",0,1)}${G(r,"portions","Portionen","number")}${G(r,"time","Zeit (Min)","number")}${G(r,"tags","Tags",0,1)}${G(r,"allergens","Allergene",0,1)}${T(r,"ingText","Zutaten (eine pro Zeile)")}${T(r,"steps","Zubereitung")}</div>
+ <button class="x" data-a="delrec" data-id="${r.id}">${S.arm=="r"+r.id?"Sicher?":"Rezept löschen"}</button></details></details>`}).join("")||`<div class="c mu">Noch keine Rezepte – lade die Beispielrezepte oder lege ein neues an.</div>`)},
+pack(){const me=S.me,rel=S.d.pack.filter(x=>!x.who||x.who==me),isd=x=>!!(x.done&&x.done[x.who||me]),ok=rel.filter(isd).length;
+ const cats=[...new Set(S.d.pack.map(x=>x.cat))];
+ return `<div class="c"><b>Meine Packliste: ${ok}/${rel.length}</b><div class="bar"><i style="width:${rel.length?ok/rel.length*100:0}%"></i></div>
+ <div class="r"><button data-a="seedpack">Standardliste laden</button><button data-a="openpack">${S.open?"Alle zeigen":"Nur offene"}</button></div></div>
+ <div class="c"><div class="r"><input id="pk_t" placeholder="Neuer Gegenstand"><input id="pk_c" placeholder="Kategorie" value="Sonstiges"></div>
+ <div class="r"><select id="pk_w"><option value="">Jeder bringt selbst mit</option>${S.d.crew.map(p=>`<option value="${p.id}">Nur ${esc(p.name)}</option>`).join("")}</select><button class="s p" data-a="addpack">+</button></div></div>`+
+ cats.map(c=>`<div class="c"><h3>${esc(c)}</h3>`+S.d.pack.filter(x=>x.cat==c&&(S.open?!isd(x):true)).map(x=>`<div class="r"><input type="checkbox" class="s" style="width:28px;height:28px" data-a="tickpack" data-id="${x.id}" ${isd(x)?"checked":""}>
+ <span class="${isd(x)?"done":""}">${esc(x.text)}${x.who?` <small class="mu">→ ${esc(nm(x.who))}</small>`:""}</span><button class="s x" data-a="delpack" data-id="${x.id}">✕</button></div>`).join("")+`</div>`).join("")},
+check(){const cats=[...new Set(S.d.checks.map(c=>c.cat))],tot=S.d.checks.length,ok=S.d.checks.filter(c=>c.done).length;
+ return `<div class="c"><b>Bootsübernahme: ${ok}/${tot}</b><div class="bar"><i style="width:${tot?ok/tot*100:0}%"></i></div>
+ <div class="r"><button data-a="seed">Standardpunkte laden</button><button data-a="defects">Nur Mängel</button><button data-a="exportdef">Export</button></div></div>
+ <div class="c"><div class="r"><input id="ck_t" placeholder="Neuer Punkt"><input id="ck_c" placeholder="Kategorie" value="Sonstiges"><button class="s p" data-a="addcheck">+</button></div></div>`+
+ cats.map(c=>`<div class="c"><h3>${esc(c)}</h3>`+S.d.checks.filter(x=>x.cat==c&&(!S.onlyDef||x.status!="OK"&&x.status)).map(x=>`
+ <div class="r"><input type="checkbox" class="s" style="width:28px;height:28px" data-a="tick" data-id="${x.id}" ${x.done?"checked":""}>
+ <span class="${x.done?"done":""}">${esc(x.text)}</span>
+ <select class="s" style="width:auto" data-f="status" data-id="${x.id}">${["","OK","Mangel","Fehlt"].map(s=>`<option ${x.status==s?"selected":""}>${s}</option>`).join("")}</select>
+ <button class="s x" data-a="delcheck" data-id="${x.id}">✕</button></div>
+ <input data-f="note" data-id="${x.id}" placeholder="Anmerkung" value="${esc(x.note)}">${who(x)}`).join("")+`</div>`).join("")},
+shop(){const l=S.d.shop.slice().sort((a,b)=>(a.done|0)-(b.done|0)||(a.cat||"").localeCompare(b.cat||""));
+ return `<div class="c"><div class="r"><input id="s_t" placeholder="Artikel"><input id="s_q" placeholder="Menge" style="max-width:90px"><input id="s_c" placeholder="Kategorie" style="max-width:120px"><button class="s p" data-a="addshop">+</button></div>
+ <div class="r"><button data-a="exportshop">Als Text kopieren</button><button class="x" data-a="clearshop">Erledigte löschen</button></div></div>`+
+ l.map(x=>`<div class="c r"><input type="checkbox" class="s" style="width:28px;height:28px" data-a="tickshop" data-id="${x.id}" ${x.done?"checked":""}>
+ <span class="${x.done?"done":""}">${esc(x.qty)} ${esc(x.text)} <small class="mu">${esc(x.cat)}</small><br>${who(x)}</span>
+ ${x.done?`<input id="pay_${x.id}" type="number" step="0.01" placeholder="€" style="max-width:80px"><button class="s" data-a="pay" data-id="${x.id}">💶</button>`:""}</div>`).join("")},
+map(){return `<div id="map"></div><div class="c"><b>Heute Abend bin ich hier</b>
+ <input id="st_n" placeholder="Hafen / Ankerplatz"><input id="st_note" placeholder="Notiz"><input id="st_d" type="date" value="${new Date().toISOString().slice(0,10)}">
+ <div class="r"><button data-a="gps" class="p">📍 GPS</button><button data-a="tapmap">Auf Karte tippen</button></div></div>
+ <div class="c"><b>Stopps</b> <span class="mu">${nm2()}</span>`+S.d.stops.slice().sort((a,b)=>a.date>b.date?1:-1).map((s,i)=>`<div class="r"><span>${i+1}. ${esc(s.date)} – ${esc(s.name)} <small>${esc(s.note)}</small></span><button class="s x" data-a="delstop" data-id="${s.id}">✕</button></div>`).join("")+`</div>`},
+cost(){const bal=balances(S.d.exp,S.d.crew),tot=S.d.exp.reduce((a,e)=>a+e.cents,0),bud=(S.d.meta[0]||{}).budget*100||0;
+ const opts=S.d.crew.map(p=>`<option value="${p.id}" ${p.id==S.me?"selected":""}>${esc(p.name)}</option>`).join("");
+ const pe={};S.d.exp.forEach(e=>pe[e.cat]=(pe[e.cat]||0)+e.cents);
+ return `<div class="c"><h3>Ausgabe erfassen</h3><input id="e_d" placeholder="Beschreibung"><div class="r"><input id="e_a" type="number" step="0.01" placeholder="Betrag €"><select id="e_c">${["Charter","Kaution","Hafengebühren","Diesel/Gas","Verpflegung","Restaurant","Anreise","Sonstiges"].map(c=>`<option>${c}</option>`).join("")}</select></div>
+ <select id="e_p">${opts}</select><b>Aufteilung auf:</b><div id="e_w">${S.d.crew.map(p=>`<label class="r"><input type="checkbox" class="s" checked value="${p.id}" style="width:24px"> ${esc(p.name)}<input type="number" step="0.01" placeholder="fester Betrag" class="fx" data-id="${p.id}" style="max-width:110px"></label>`).join("")}</div>
+ <small class="mu">Leer = gleichmäßig. Feste Beträge werden vorab abgezogen, der Rest wird gleich verteilt.</small><button class="p" data-a="addexp">Speichern</button></div>
+ <div class="c"><b>Gesamt ${eur(tot)}</b>${bud?` von ${eur(bud)} Budget (${Math.round(tot/bud*100)} %)`:""}<br>${Object.entries(pe).map(([k,v])=>`${k}: ${eur(v)}`).join(" · ")}</div>
+ <div class="c"><h3>Salden</h3>${S.d.crew.map(p=>`<div class="r"><span>${esc(p.name)}</span><b class="s" style="color:${bal[p.id]>=0?"var(--ok)":"var(--bad)"}">${eur(bal[p.id]||0)}</b></div>`).join("")}
+ <button class="p" data-a="settle">Abrechnung erstellen</button><div id="sett"></div></div>`+
+ S.d.exp.slice().sort((a,b)=>b.at-a.at).map(e=>`<div class="c r"><span>${esc(e.desc)} <b>${eur(e.cents)}</b><br><small class="mu">${esc(e.cat)} · bezahlt von ${esc(nm(e.payer))}</small> ${who(e)}</span><button class="s x" data-a="delexp" data-id="${e.id}">${S.arm=="e"+e.id?"Sicher?":"✕"}</button></div>`).join("")}};
+function nm2(){let d=0,s=S.d.stops.slice().sort((a,b)=>a.date>b.date?1:-1);for(let i=1;i<s.length;i++)d+=map?map.distance([s[i-1].lat,s[i-1].lng],[s[i].lat,s[i].lng])/1852:0;return d?`· ${d.toFixed(1)} sm (Luftlinie)`:""}
+
+function render(){
+ if(!S.me||!S.d.crew.find(p=>p.id==S.me)){$("#nav").innerHTML="";$("#app").innerHTML=login();return}
+ $("#nav").innerHTML=TABS.map(([k,l])=>`<button class="${S.tab==k?"on":""}" data-tab="${k}">${l}</button>`).join("");
+ $("#app").innerHTML=V[S.tab]();if(S.tab=="map")drawMap()}
+function drawMap(){map=L.map("map").setView([54,10],6);
+ L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{attribution:"© OpenStreetMap"}).addTo(map);
+ L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",{attribution:"© OpenSeaMap"}).addTo(map);
+ const s=S.d.stops.slice().sort((a,b)=>a.date>b.date?1:-1);
+ s.forEach((p,i)=>L.marker([p.lat,p.lng],{icon:L.divIcon({html:`<div style="background:#0b5c8a;color:#fff;border-radius:50%;width:28px;height:28px;line-height:28px;text-align:center;font-weight:700">${i+1}</div>`,iconSize:[28,28]})}).addTo(map).bindPopup(`<b>${esc(p.name)}</b><br>${esc(p.date)}<br>${esc(p.note)}`));
+ if(s.length>1)L.polyline(s.map(p=>[p.lat,p.lng]),{color:"#0b5c8a"}).addTo(map);
+ if(s.length)map.fitBounds(s.map(p=>[p.lat,p.lng]),{padding:[30,30],maxZoom:11});
+ map.on("click",e=>{if(S.tapping){saveStop(e.latlng.lat,e.latlng.lng);S.tapping=0}})}
+function saveStop(lat,lng){add("stops",{lat,lng,name:$("#st_n").value||"Stopp",note:$("#st_note").value,date:$("#st_d").value})}
+const DEF={"Rigg & Segel":["Großsegel / Reffeinrichtung","Fock / Rollanlage","Fallen & Schoten","Wanten & Stagen"],"Motor":["Ölstand","Kühlwasser","Impeller-Ersatz","Dieselvorrat"],"Elektrik":["Batterien / Landstrom","Navigationslichter","Funkgerät (VHF)","Bilgepumpe"],"Sicherheit":["Rettungswesten","Rettungsinsel","Feuerlöscher","Erste-Hilfe-Kasten","Signalmittel","Lifebelts"],"Küche":["Gasanlage / Absperrhahn","Kocher","Geschirr","Frischwasser"],"Deck":["Anker & Kette","Festmacher","Fender","Beiboot"],"Papiere":["Chartervertrag","Bootspapiere","Versicherung","Funkzeugnis"]};
+
+// ---------- Events ----------
+document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-a]");if(!t)return;
+ if(t.dataset.tab){S.tab=t.dataset.tab;return render()}
+ const a=t.dataset.a,id=t.dataset.id,v=i=>$(i).value.trim();
+ if(a=="addcrew"){if(!S.admin)return toast("Nur der Admin kann Personen hinzufügen");if(v("#cr_n"))add("crew",{name:v("#cr_n"),role:"Crew",diet:""})}
+ else if(a=="seedcrew"){if(!S.admin)return toast("Nur der Admin kann Personen hinzufügen");batch(()=>CREW0.forEach(n=>{if(!S.d.crew.some(p=>p.name==n))add("crew",{name:n,role:"Crew",diet:""})}))}
+ else if(a=="delcrew"){if(!S.admin)return toast("Nur der Admin kann Personen entfernen");if(sure("c"+id)){batch(()=>{S.d.duty.filter(x=>x.persons.includes(id)).forEach(x=>{const r=x.persons.filter(q=>q!=id);r.length?upd("duty",x.id,{persons:r}):del("duty",x.id)});del("crew",id);del("private",id)});if(id==S.me){S.me=localStorage.me="";if(unP){unP();unP=null}}}}
+ else if(a=="seedpack"){batch(()=>{for(const[c,l]of Object.entries(PACK))l.forEach(x=>{if(!S.d.pack.some(y=>y.text==x))add("pack",{cat:c,text:x,who:"",done:{}})})})}
+ else if(a=="addpack"){if(v("#pk_t"))add("pack",{cat:v("#pk_c")||"Sonstiges",text:v("#pk_t"),who:$("#pk_w").value,done:{}})}
+ else if(a=="tickpack"){const x=S.d.pack.find(y=>y.id==id);upd("pack",id,{done:{...(x.done||{}),[x.who||S.me]:t.checked}})}
+ else if(a=="delpack")del("pack",id);
+ else if(a=="exportcrew"){const K=[["name","Name"],["addr","Anschrift"],["city","Wohnort"],["emerg","Notfallkontakt und Nummer"],["idnr","Nummer Personalausweis"],["dob","Geburtsdatum"],["arr","Anreise mit (Name / woher)"],["role","Rolle"],["diet","Ernährung / Allergien"]],q=x=>'"'+String(x??"").replace(/"/g,'""')+'"';
+  dl("Crewliste.csv","\ufeff"+K.map(k=>q(k[1])).join(";")+"\n"+S.d.crew.map(p=>K.map(k=>q(gv(p,k[0]))).join(";")).join("\n"))}
+ else if(a=="seedrec"){batch(()=>SEEDR.forEach(r=>{if(!S.d.recipes.some(y=>y.name==r.name))add("recipes",r)}))}
+ else if(a=="addrec"){if(!v("#rc_n"))return toast("Name fehlt");add("recipes",{name:v("#rc_n"),portions:+v("#rc_p")||4,time:v("#rc_t"),tags:v("#rc_g"),allergens:v("#rc_a"),ingText:$("#rc_i").value,steps:$("#rc_s").value})}
+ else if(a=="delrec"){if(sure("r"+id))del("recipes",id)}
+ else if(a=="rec2shop"){const r=S.d.recipes.find(y=>y.id==id),n=S.persons||S.d.crew.length||4;let c=0;batch(()=>{c=addIng(r,n)});toast(c+" Zutaten für "+n+" Personen auf der Einkaufsliste")}
+ else if(a=="plan2shop"){const n=S.persons||S.d.crew.length||4;let c=0;batch(()=>days().forEach(d=>{const x=S.d.plan.find(y=>y.id==d),r=x&&x.rid&&S.d.recipes.find(y=>y.id==x.rid);if(r&&!x.shopped&&!isRest(d)){addIng(r,n);upd("plan",x.id,{shopped:true});c++}}));toast(c?c+" Gericht(e) für "+n+" Personen auf der Einkaufsliste":"Nichts Neues – Rezepte im Plan zuordnen")}
+ else if(a=="planpdf")planPdf();
+ else if(a=="vegf"){S.vegf=!S.vegf;render()}
+ else if(a=="openpack"){S.open=!S.open;render()}
+ else if(a=="autoduty"){if(!S.admin)return toast("Nur der Admin kann die Dienste verteilen");if(!days().length)return toast("Erst Start-/Enddatum im Trip-Tab setzen");batch(()=>autoDuty())}
+ else if(a=="clearduty"){if(!S.admin)return toast("Nur der Admin kann Dienste löschen");if(sure("duty")){batch(()=>S.d.duty.forEach(x=>del("duty",x.id)))}}
+ else if(a=="mine"){S.mine=!S.mine;render()}
+ else if(a=="logout"){S.me=localStorage.me="";if(unP){unP();unP=null}S.d.private=[];render()}
+ else if(a=="setcode"){const c=v("#code").replace(/[^A-Za-z0-9_-]/g,"");if(c.length<4)return toast("Mindestens 4 Zeichen (Buchstaben, Zahlen, - oder _)");S.code=localStorage.code=c;connect();render()}
+ else if(a=="leave"){S.code=localStorage.code="";S.me=localStorage.me="";unsubs.forEach(u=>u());unsubs=[];if(unP){unP();unP=null}Object.keys(S.d).forEach(k=>S.d[k]=[]);S.admin=false;render()}
+  else if(a=="join"){let who=$("#who").value;const nn=v("#newname");const pwEl=$("#adm"),pw=pwEl?pwEl.value:"";let adm=S.admin;if(pw&&!adm){adm=await claimAdmin(pw);if(!adm)return toast("Admin-Passwort falsch oder keine Verbindung")}S.admin=adm;if(!who&&!nn)return toast("Bitte Namen wählen oder eintragen");if(nn&&!adm)return toast("Neue Personen kann nur der Admin anlegen");if(nn){who=add("crew",{name:nn,role:"Crew",diet:""})}
+  if(who){S.me=localStorage.me=who;setMember();listenPrivate();render()}}
+ else if(a=="savemeta"){if(!S.admin)return toast("Nur der Admin darf Trip-Daten ändern");const o={};["name","start","end","from","to","boat","charter","sos"].forEach(k=>o[k]=v("#m_"+k));o.budget=+v("#m_budget")||0;upd("meta","main",o)}
+ else if(a=="seed"){for(const[c,l]of Object.entries(DEF))for(const x of l)add("checks",{cat:c,text:x,status:"",done:false,note:""})}
+ else if(a=="addcheck"&&v("#ck_t"))add("checks",{cat:v("#ck_c")||"Sonstiges",text:v("#ck_t"),status:"",done:false,note:""});
+ else if(a=="tick")upd("checks",id,{done:t.checked});
+ else if(a=="delcheck")del("checks",id);
+ else if(a=="defects"){S.onlyDef=!S.onlyDef;render()}
+ else if(a=="exportdef")dl("Maengel.txt",S.d.checks.filter(c=>c.status=="Mangel"||c.status=="Fehlt").map(c=>`[${c.status}] ${c.cat}: ${c.text} – ${c.note||""}`).join("\n")||"Keine Mängel");
+ else if(a=="addshop"&&v("#s_t")){add("shop",{text:v("#s_t"),qty:v("#s_q"),cat:v("#s_c"),done:false})}
+ else if(a=="tickshop")upd("shop",id,{done:t.checked});
+ else if(a=="clearshop")S.d.shop.filter(x=>x.done).forEach(x=>del("shop",x.id));
+ else if(a=="exportshop")navigator.clipboard.writeText(S.d.shop.filter(x=>!x.done).map(x=>`- ${x.qty} ${x.text}`).join("\n")).then(()=>toast("Kopiert"));
+ else if(a=="pay"){const b=parseFloat(($("#pay_"+id).value||"").replace(",","."));
+  if(!(b>0))return toast("Betrag eingeben");add("exp",{desc:"Einkauf: "+S.d.shop.find(x=>x.id==id).text,cents:Math.round(b*100),cat:"Verpflegung",payer:S.me,shares:splitEqual(Math.round(b*100),S.d.crew.map(p=>p.id))})}
+ else if(a=="gps")navigator.geolocation.getCurrentPosition(p=>saveStop(p.coords.latitude,p.coords.longitude),()=>toast("Kein GPS – bitte auf die Karte tippen"));
+ else if(a=="tapmap"){S.tapping=1;toast("Jetzt auf die Karte tippen")}
+ else if(a=="delstop")del("stops",id);
+ else if(a=="addexp"){const cents=Math.round(parseFloat(v("#e_a"))*100);if(!cents||!v("#e_d"))return toast("Beschreibung + Betrag nötig");
+  const ids=[...document.querySelectorAll("#e_w input[type=checkbox]:checked")].map(c=>c.value),shares={};let fixed=0;
+  ids.forEach(i=>{const f=Math.round(parseFloat(document.querySelector(`.fx[data-id="${i}"]`).value||0)*100);if(f){shares[i]=f;fixed+=f}});
+  const rest=ids.filter(i=>!shares[i]);if(fixed>cents||(!rest.length&&fixed!=cents))return toast("Feste Beträge passen nicht zur Summe");
+  if(rest.length){const sp=splitEqual(cents-fixed,rest);Object.assign(shares,sp)}
+  add("exp",{desc:v("#e_d"),cents,cat:$("#e_c").value,payer:$("#e_p").value,shares,date:new Date().toISOString().slice(0,10)})}
+ else if(a=="delexp"&&sure("e"+id))del("exp",id);
+ else if(a=="settle"){const tr=settle(balances(S.d.exp,S.d.crew));
+  $("#sett").innerHTML=(tr.map(x=>`<p>${esc(nm(x.from))} zahlt <b>${eur(x.cents)}</b> an ${esc(nm(x.to))}</p>`).join("")||"Alles ausgeglichen.")+`<button data-a="exportsett">Als Text exportieren</button>`;S.lastSett=tr}
+ else if(a=="exportsett")dl("Abrechnung.txt",S.lastSett.map(x=>`${nm(x.from)} zahlt ${eur(x.cents)} an ${nm(x.to)}`).join("\n"))});
+document.addEventListener("change",e=>{const t=e.target;
+ if(t.dataset.persons){S.persons=+t.value||0;render();return}
+ if(t.dataset.recipe){const r=S.d.recipes.find(y=>y.id==t.value);upd("plan",t.dataset.date,{dish:r?r.name:"",rid:r?r.id:"",shopped:false});return}
+ if(t.dataset.duty){const d=t.dataset.date,ty=t.dataset.duty,cur=(S.d.duty.find(y=>y.id==d+"_"+ty)||{}).persons||[],ps=[cur[0]||"",cur[1]||""];ps[+t.dataset.k]=t.value;
+  const c=ps.filter(Boolean);if(c.length)setDuty(d,ty,c);else delDuty(d,ty);save();return}
+ const f=t.dataset.f;if(!f)return;const col=t.dataset.c||(["role","diet"].includes(f)?"crew":"checks");upd(col,t.dataset.id,{[f]:t.value,...(col=="plan"&&f=="dish"?{rid:"",shopped:false}:{})})});
+document.addEventListener("toggle",e=>{const d=e.target;if(d.dataset&&d.dataset.oc){S.oc=S.oc||{};S.oc[d.dataset.oc]=d.open}},true);
+function sure(k){if(S.arm==k){S.arm=null;return true}S.arm=k;render();setTimeout(()=>{if(S.arm==k){S.arm=null;render()}},4000);return false}
+function toast(m){let t=$("#toast");if(!t){t=document.createElement("div");t.id="toast";t.style.cssText="position:fixed;left:12px;right:12px;bottom:84px;background:#14212b;color:#fff;padding:12px;border-radius:10px;z-index:9999;text-align:center";document.body.appendChild(t)}t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",3500)}
+function dl(n,txt){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/plain"}));a.download=n;a.click()}
+start();
+</script></body></html>

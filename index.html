@@ -30,7 +30,7 @@ nav{overflow-x:auto}nav button{flex:0 0 auto;min-width:78px;border:0;border-radi
 <script>
 // ====================================================================================
 // ===== Firebase-Konfiguration: Firebase-Konsole > Projekteinstellungen > Web-App =====
-const FIREBASE_CONFIG={apiKey:"AIzaSyAhJ-ssU95rCo60L3zenqhjnh9fhZYw8Z8",authDomain:"segel-app.firebaseapp.com",projectId:"Dsegel-app",appId:"1:798923362522:web:ab2e6c400141b2fb2455e3"};
+const FIREBASE_CONFIG={apiKey:"AIzaSyAhJ-ssU95rCo60L3zenqhjnh9fhZYw8Z8",authDomain:"segel-app.firebaseapp.com",projectId:"segel-app",storageBucket:"segel-app.firebasestorage.app",messagingSenderId:"798923362522",appId:"1:798923362522:web:ab2e6c400141b2fb2455e3"};
 const CONFIGURED=!FIREBASE_CONFIG.apiKey.startsWith("DEIN");
 // =====================================================================================
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -64,7 +64,9 @@ function setMember(){if(S.me&&uidAuth&&S.code)tripRef().collection("members").do
 function listenPrivate(){if(unP)unP();unP=null;if(!S.code)return;
  if(S.admin)unP=colRef("private").onSnapshot(q=>{S.d.private=q.docs.map(d=>({id:d.id,...d.data()}));soft()},()=>{});
  else if(S.me)unP=colRef("private").doc(S.me).onSnapshot(d=>{S.d.private=d.exists?[{id:d.id,...d.data()}]:[];soft()},()=>{})}
-async function claimAdmin(pw){try{await Promise.race([tripRef().collection("admins").doc(uidAuth).set({pw}),new Promise((_,r)=>setTimeout(()=>r(0),8000))]);return true}catch(e){return false}}
+async function claimAdmin(pw){if(!uidAuth)return "Noch nicht bei Firebase angemeldet – ist „Anonym“ unter Authentication aktiviert?";
+ try{await Promise.race([tripRef().collection("admins").doc(uidAuth).set({pw}),new Promise((_,r)=>setTimeout(()=>r({code:"timeout"}),8000))]);return ""}
+ catch(e){const c=e&&e.code;return c=="permission-denied"?"Admin-Passwort abgelehnt. Stimmt es exakt mit den Firestore-Regeln überein, und sind die Regeln veröffentlicht?":c=="timeout"?"Keine Verbindung zu Firebase":"Fehler: "+(c||e)}}
 const uid=()=>db.collection("trips").doc().id,stamp=o=>({...o,by:S.me,at:Date.now()});
 function wr(del,ref,data){if(BATCH){del?BATCH.delete(ref):BATCH.set(ref,data,{merge:true});return}
  (del?ref.delete():ref.set(data,{merge:true})).catch(e=>toast("Speichern fehlgeschlagen: "+e.code))}
@@ -83,7 +85,7 @@ function login(){
  const opts=S.d.crew.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("");
  return `<div class="c"><h2>⛵ Segeltrip</h2>
  <select id="who"><option value="">– Wer bist du? –</option>${opts}</select>
- <input id="newname" placeholder="… oder neuer Name (nur Admin)">${S.admin?"":L("Admin-Passwort (nur für Admins)",`<input id="adm" type="password" autocomplete="off">`)}<button class="p" data-a="join">Los</button>
+ <input id="newname" placeholder="… oder neuer Name (nur Admin)">${S.admin?"":L("Admin-Passwort (nur für Admins)",`<input id="adm" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">`)}<button class="p" data-a="join">Los</button>
  <button data-a="leave">Anderes Trip-Passwort</button></div>`}
 
 const DUTIES=["Frühstück zubereiten","Frühstück abspülen","Mittagsnack zubereiten","Mittagsnack abspülen","Abendessen zubereiten","Abendessen abspülen","Reinigung Innen","Reinigung Außen"];
@@ -94,7 +96,6 @@ const PACK={"Dokumente & Geld":["Personalausweis / Reisepass","Führerschein / F
 "Hygiene & Medizin":["Sonnencreme","Persönliche Medikamente","Mittel gegen Seekrankheit","Zahnbürste & Kulturbeutel"],
 "Technik":["Handy + Ladekabel","Powerbank","Stirnlampe","Wasserdichte Handyhülle"],
 "Sonstiges":["Sonnenbrille mit Band","Weiche Tasche statt Hartschalenkoffer","Spiele / Bluetooth-Box"]};
-const CREW0=["Moritz Beck","Moritz Eder","Philipp","Marius","Melina","Anna","Amelie","Flavia"];
 function days(){const m=S.d.meta[0]||{};if(!m.start||!m.end)return[];const o=[],e=new Date(m.end);for(let d=new Date(m.start),i=0;d<=e&&i<14;d.setUTCDate(d.getUTCDate()+1),i++)o.push(d.toISOString().slice(0,10));return o}
 const isRest=d=>/restaurant/i.test((S.d.plan.find(x=>x.id==d)||{}).dish||"");
 function setDuty(d,t,ps){upd("duty",d+"_"+t,{date:d,type:t,persons:ps})}
@@ -163,7 +164,7 @@ trip0(){const m=S.d.meta[0]||{};const days=m.start?Math.ceil((new Date(m.start)-
  ${L("Notfallnummern",`<input id="m_sos" value="${esc(m.sos)}">`)}${L("Budget gesamt (€)",`<input id="m_budget" type="number" value="${m.budget||""}">`)}
  <button class="p" data-a="savemeta">Speichern</button> ${who(m)}</div>`},
 trip(){const h=V.trip0();if(S.admin)return `<div class="c mu">🛡️ Du bist als Admin angemeldet.</div>`+h;return h.replace(/<input /g,"<input disabled ").replace(/<button class="p" data-a="savemeta">Speichern<\/button>/,'<small class="mu">🔒 Nur der Admin kann die Trip-Daten ändern.</small>')},
-crew(){return `<div class="c">${S.admin?`<h3>Person hinzufügen</h3><div class="r"><input id="cr_n" placeholder="Name"><button class="s p" data-a="addcrew">+</button></div>`:""}<div class="r">${S.admin?`<button data-a="seedcrew">Crew vom Vorjahr laden</button>`:""}<button data-a="exportcrew">Crewliste (CSV)</button></div></div>
+crew(){return `<div class="c">${S.admin?`<h3>Person hinzufügen</h3><div class="r"><input id="cr_n" placeholder="Name"><button class="s p" data-a="addcrew">+</button></div>`:""}<div class="r"><button data-a="exportcrew">Crewliste (CSV)</button></div></div>
  <div class="c r"><button data-a="logout">Person wechseln</button><button data-a="leave">Trip verlassen</button></div><h3>Crew (${S.d.crew.length})</h3>`+
  S.d.crew.map(p=>{const PV=(k,t,ty)=>(S.admin||p.id==S.me)?`<label class="l">${t}<input data-c="private" data-f="${k}" data-id="${p.id}" ${ty?`type="${ty}"`:""} value="${esc((S.d.private.find(z=>z.id==p.id)||{})[k])}"></label>`:"";const F=(k,t,ty,w)=>`<label class="l${w?" w":""}">${t}<input data-c="crew" data-f="${k}" data-id="${p.id}" ${ty?`type="${ty}"`:""} value="${esc(p[k])}"></label>`;
  return `<details class="c" data-oc="${p.id}" ${S.oc&&S.oc[p.id]?"open":""}><summary><b>${esc(p.name)}</b>${p.id==S.me?" (du)":""} <small class="mu">· ${esc(p.role||"Crew")}${p.arr?" · "+esc(p.arr):""}</small></summary>
@@ -264,7 +265,6 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab]
  if(t.dataset.tab){S.tab=t.dataset.tab;return render()}
  const a=t.dataset.a,id=t.dataset.id,v=i=>$(i).value.trim();
  if(a=="addcrew"){if(!S.admin)return toast("Nur der Admin kann Personen hinzufügen");if(v("#cr_n"))add("crew",{name:v("#cr_n"),role:"Crew",diet:""})}
- else if(a=="seedcrew"){if(!S.admin)return toast("Nur der Admin kann Personen hinzufügen");batch(()=>CREW0.forEach(n=>{if(!S.d.crew.some(p=>p.name==n))add("crew",{name:n,role:"Crew",diet:""})}))}
  else if(a=="delcrew"){if(!S.admin)return toast("Nur der Admin kann Personen entfernen");if(sure("c"+id)){batch(()=>{S.d.duty.filter(x=>x.persons.includes(id)).forEach(x=>{const r=x.persons.filter(q=>q!=id);r.length?upd("duty",x.id,{persons:r}):del("duty",x.id)});del("crew",id);del("private",id)});if(id==S.me){S.me=localStorage.me="";if(unP){unP();unP=null}}}}
  else if(a=="seedpack"){batch(()=>{for(const[c,l]of Object.entries(PACK))l.forEach(x=>{if(!S.d.pack.some(y=>y.text==x))add("pack",{cat:c,text:x,who:"",done:{}})})})}
  else if(a=="addpack"){if(v("#pk_t"))add("pack",{cat:v("#pk_c")||"Sonstiges",text:v("#pk_t"),who:$("#pk_w").value,done:{}})}
@@ -286,7 +286,7 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab]
  else if(a=="logout"){S.me=localStorage.me="";if(unP){unP();unP=null}S.d.private=[];render()}
  else if(a=="setcode"){const c=v("#code").replace(/[^A-Za-z0-9_-]/g,"");if(c.length<4)return toast("Mindestens 4 Zeichen (Buchstaben, Zahlen, - oder _)");S.code=localStorage.code=c;connect();render()}
  else if(a=="leave"){S.code=localStorage.code="";S.me=localStorage.me="";unsubs.forEach(u=>u());unsubs=[];if(unP){unP();unP=null}Object.keys(S.d).forEach(k=>S.d[k]=[]);S.admin=false;render()}
-  else if(a=="join"){let who=$("#who").value;const nn=v("#newname");const pwEl=$("#adm"),pw=pwEl?pwEl.value:"";let adm=S.admin;if(pw&&!adm){adm=await claimAdmin(pw);if(!adm)return toast("Admin-Passwort falsch oder keine Verbindung")}S.admin=adm;if(!who&&!nn)return toast("Bitte Namen wählen oder eintragen");if(nn&&!adm)return toast("Neue Personen kann nur der Admin anlegen");if(nn){who=add("crew",{name:nn,role:"Crew",diet:""})}
+  else if(a=="join"){let who=$("#who").value;const nn=v("#newname");const pwEl=$("#adm"),pw=pwEl?pwEl.value.trim():"";let adm=S.admin;if(pw&&!adm){const er=await claimAdmin(pw);if(er)return toast(er);adm=true}S.admin=adm;if(!who&&!nn)return toast("Bitte Namen wählen oder eintragen");if(nn&&!adm)return toast("Neue Personen kann nur der Admin anlegen");if(nn){who=add("crew",{name:nn,role:"Crew",diet:""})}
   if(who){S.me=localStorage.me=who;setMember();listenPrivate();render()}}
  else if(a=="savemeta"){if(!S.admin)return toast("Nur der Admin darf Trip-Daten ändern");const o={};["name","start","end","from","to","boat","charter","sos"].forEach(k=>o[k]=v("#m_"+k));o.budget=+v("#m_budget")||0;upd("meta","main",o)}
  else if(a=="seed"){for(const[c,l]of Object.entries(DEF))for(const x of l)add("checks",{cat:c,text:x,status:"",done:false,note:""})}
@@ -322,7 +322,7 @@ document.addEventListener("change",e=>{const t=e.target;
  const f=t.dataset.f;if(!f)return;const col=t.dataset.c||(["role","diet"].includes(f)?"crew":"checks");upd(col,t.dataset.id,{[f]:t.value,...(col=="plan"&&f=="dish"?{rid:"",shopped:false}:{})})});
 document.addEventListener("toggle",e=>{const d=e.target;if(d.dataset&&d.dataset.oc){S.oc=S.oc||{};S.oc[d.dataset.oc]=d.open}},true);
 function sure(k){if(S.arm==k){S.arm=null;return true}S.arm=k;render();setTimeout(()=>{if(S.arm==k){S.arm=null;render()}},4000);return false}
-function toast(m){let t=$("#toast");if(!t){t=document.createElement("div");t.id="toast";t.style.cssText="position:fixed;left:12px;right:12px;bottom:84px;background:#14212b;color:#fff;padding:12px;border-radius:10px;z-index:9999;text-align:center";document.body.appendChild(t)}t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",3500)}
+function toast(m){let t=$("#toast");if(!t){t=document.createElement("div");t.id="toast";t.style.cssText="position:fixed;left:12px;right:12px;bottom:84px;background:#14212b;color:#fff;padding:12px;border-radius:10px;z-index:9999;text-align:center";document.body.appendChild(t)}t.textContent=m;t.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display="none",Math.max(3500,m.length*60))}
 function dl(n,txt){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"text/plain"}));a.download=n;a.click()}
 start();
 </script></body></html>

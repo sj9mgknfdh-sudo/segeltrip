@@ -18,7 +18,7 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);b
 nav{overflow-x:auto}nav button{flex:0 0 auto;min-width:78px;border:0;border-radius:0;padding:10px 2px;font-size:13px;background:none}nav .on{color:var(--ac);font-weight:700}
 .done{text-decoration:line-through;opacity:.5}#map{height:55vh;border-radius:12px}
 .bar{height:8px;background:var(--bd);border-radius:4px}.bar i{display:block;height:8px;background:var(--ok);border-radius:4px}
-.l{display:block;font-size:13px;color:var(--mu);margin-top:6px}.l input{margin-top:2px}details.c{padding:6px 12px}summary{cursor:pointer;min-height:36px;display:flex;align-items:center;gap:6px}.g{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.g .w{grid-column:1/-1}.g input,.g select{padding:8px;margin:1px 0}.duty{background:rgba(11,92,138,.14);border-left:6px solid var(--ac);border-radius:8px;padding:10px 12px;margin:8px 0}.duty>b{font-size:18px;display:block}.duty .pt{font-size:17px;display:block;margin-top:3px}.M{color:var(--bad)}.F{color:#d68910}
+.l{display:block;font-size:13px;color:var(--mu);margin-top:6px}.l input{margin-top:2px}details.c{padding:6px 12px}summary{cursor:pointer;min-height:36px;display:flex;align-items:center;gap:6px}.g{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.g .w{grid-column:1/-1}.g input,.g select{padding:8px;margin:1px 0}.duty{background:rgba(11,92,138,.14);border-left:6px solid var(--ac);border-radius:8px;padding:10px 12px;margin:8px 0}.duty>b{font-size:18px;display:block}.duty .pt{font-size:17px;display:block;margin-top:3px}.cb{width:40px;height:40px;min-height:40px;padding:0;border-radius:8px;font-size:22px;line-height:1;color:var(--mu)}.cb.ok.on{background:var(--ok);border-color:var(--ok);color:#fff}.cb.no.on{background:var(--bad);border-color:var(--bad);color:#fff}.blk{display:block;width:100%;margin:6px 0}.M{color:var(--bad)}.F{color:#d68910}
 </style></head><body>
 <main id="app"></main><nav id="nav"></nav>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -36,7 +36,7 @@ const CONFIGURED=!FIREBASE_CONFIG.apiKey.startsWith("DEIN");
 const $=s=>document.querySelector(s),esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const eur=c=>(c/100).toLocaleString("de-DE",{style:"currency",currency:"EUR"});
 const S={tab:"trip",code:localStorage.code||"",me:localStorage.me||"",admin:false,d:{crew:[],checks:[],shop:[],stops:[],exp:[],meta:[],plan:[],duty:[],pack:[],recipes:[],private:[]}};
-const TABS=[["trip","⚓ Trip"],["crew","👥 Crew"],["plan","📅 Plan"],["rec","🍳 Rezepte"],["pack","🎒 Packen"],["check","✅ Check"],["shop","🛒 Einkauf"],["map","🗺️ Karte"],["cost","💶 Kosten"]];
+const TABS=[["trip","⚓ Trip"],["crew","👥 Crew"],["plan","📅 Plan"],["rec","🍳 Rezepte"],["pack","🎒 Packen"],["check","✅ Check"],["shop","🛒 Einkauf"],["map","🗺️ Karte"],["cost","💶 Kosten"],["set","⚙️ Einstellungen"]];
 let map;
 
 // ---------- Abrechnung (reine Logik, cent-genau) ----------
@@ -57,14 +57,16 @@ function start(){if(!CONFIGURED)return render();
  firebase.initializeApp(FIREBASE_CONFIG);db=firebase.firestore();db.enablePersistence({synchronizeTabs:true}).catch(()=>{});auth=firebase.auth();
  auth.onAuthStateChanged(u=>{if(u){uidAuth=u.uid;connect()}});auth.signInAnonymously().catch(e=>{authErr=e.code||String(e);toast("Anmeldung fehlgeschlagen: "+authErr)});render()}
 function soft(){const a=document.activeElement;if(!a||!["INPUT","TEXTAREA","SELECT"].includes(a.tagName))render()}
-function connect(){if(!S.code||!uidAuth)return;unsubs.forEach(u=>u());unsubs=[];
- COLS.forEach(n=>unsubs.push(colRef(n).onSnapshot(q=>{let x=q.docs.map(d=>({id:d.id,...d.data()}));if(n=="duty")x=x.filter(d=>d.persons&&DUTIES.includes(d.type));S.d[n]=x;soft()},e=>toast("Sync-Fehler ("+n+"): "+e.code))));
- tripRef().collection("admins").doc(uidAuth).get().then(d=>{if(d.exists)S.admin=true;listenPrivate();soft()}).catch(()=>listenPrivate());setMember()}
-function setMember(){if(S.me&&uidAuth&&S.code)tripRef().collection("members").doc(uidAuth).set({pid:S.me}).then(listenPrivate).catch(()=>{})}
-function listenPrivate(){if(unP)unP();unP=null;if(!S.code)return;
- if(S.admin)unP=colRef("private").onSnapshot(q=>{S.d.private=q.docs.map(d=>({id:d.id,...d.data()}));soft()},()=>{});
- else if(S.me)unP=colRef("private").doc(S.me).onSnapshot(d=>{S.d.private=d.exists?[{id:d.id,...d.data()}]:[];soft()},()=>{})}
+function connect(){if(!S.code||!uidAuth)return;
+ tripRef().get().then(d=>{if(!d.exists){S.code=localStorage.code="";toast("Dieses Trip-Passwort gibt es nicht (mehr). Bitte prüfen oder neu anlegen.");render();return}attach()}).catch(()=>attach())}
+function attach(){unsubs.forEach(u=>u());unsubs=[];
+ COLS.forEach(n=>unsubs.push(colRef(n).onSnapshot(q=>{let x=q.docs.map(d=>({id:d.id,...d.data()}));if(n=="duty")x=x.filter(d=>d.persons&&DUTIES.includes(d.type));S.d[n]=x;if(n=="checks"&&!q.metadata.fromCache)ensureStd();soft()},e=>toast("Sync-Fehler ("+n+"): "+e.code))));
+ tripRef().collection("admins").doc(uidAuth).get().then(d=>{if(d.exists)S.admin=true;soft()}).catch(()=>{})}
+function setMember(){}
+function listenPrivate(){}
+const wt=p=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r({code:"timeout"}),8000))]);
 async function claimAdmin(pw){if(!uidAuth)return "Noch nicht bei Firebase angemeldet"+(authErr?" ("+authErr+")":"")+" – ist „Anonym“ unter Authentication aktiviert?";
+ try{const g=await tripRef().collection("admins").doc(uidAuth).get();if(g.exists)return ""}catch(e){}
  try{await Promise.race([tripRef().collection("admins").doc(uidAuth).set({pw}),new Promise((_,r)=>setTimeout(()=>r({code:"timeout"}),8000))]);return ""}
  catch(e){const c=e&&e.code;return c=="permission-denied"?"Admin-Passwort abgelehnt. Stimmt es exakt mit den Firestore-Regeln überein, und sind die Regeln veröffentlicht?":c=="timeout"?"Keine Verbindung zu Firebase":"Fehler: "+(c||e)}}
 const uid=()=>db.collection("trips").doc().id,stamp=o=>({...o,by:S.me,at:Date.now()});
@@ -81,11 +83,11 @@ const who=o=>o.by?`<small class="mu">${esc(nm(o.by))} · ${new Date(o.at).toLoca
 // ---------- Views ----------
 function login(){
  if(!CONFIGURED)return `<div class="c"><h2>⚙️ Firebase noch nicht eingerichtet</h2>Trage die Firebase-Konfiguration oben in der Datei bei <b>FIREBASE_CONFIG</b> ein.</div>`;
- if(!S.code)return `<div class="c"><h2>⛵ Segeltrip</h2>${L("Trip-Passwort",`<input id="code" autocomplete="off">`)}<button class="p" data-a="setcode">Weiter</button></div>`;
+ if(!S.code)return S.nt?`<div class="c"><h2>Neuen Trip anlegen</h2>${LB("Neues Trip-Passwort (mind. 4 Zeichen)",`<input id="nt_code" autocomplete="off" autocapitalize="off">`)}${LB("Admin-Passwort",`<input id="nt_pw" type="password" autocomplete="off" autocapitalize="off">`)}<button class="p" data-a="newtrip">Trip anlegen</button><button data-a="ntoggle">Zurück</button></div>`:`<div class="c"><h2>⛵ Segeltrip</h2>${LB("Trip-Passwort",`<input id="code" autocomplete="off" autocapitalize="off">`)}<button class="p" data-a="setcode">Weiter</button><button data-a="ntoggle">Neuen Trip anlegen</button></div>`;
  const opts=S.d.crew.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join("");
  return `<div class="c"><h2>⛵ Segeltrip</h2>
  <select id="who"><option value="">– Wer bist du? –</option>${opts}</select>
- <input id="newname" placeholder="… oder neuer Name (nur Admin)">${S.admin?"":L("Admin-Passwort (nur für Admins)",`<input id="adm" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">`)}<button class="p" data-a="join">Los</button>
+ <input id="newname" placeholder="… oder neuer Name (nur Admin)">${S.admin?"":LB("Admin-Passwort (nur für Admins)",`<input id="adm" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">`)}<button class="p" data-a="join">Los</button>
  <button data-a="leave">Anderes Trip-Passwort</button></div>`}
 
 const DUTIES=["Frühstück zubereiten","Frühstück abspülen","Mittagsnack zubereiten","Mittagsnack abspülen","Abendessen zubereiten","Abendessen abspülen","Reinigung Innen","Reinigung Außen"];
@@ -117,7 +119,7 @@ function fq(q,u){if(["Stk","Dose","Pck","Bund"].includes(u))q=Math.ceil(q-1e-9);
 const qs=(q,u)=>q?fq(q,u)+(u?" "+u:""):"";
 function addIng(r,n){const f=n/(+r.portions||4);let c=0;const st=BATCH||{},cur=st.cur=st.cur||S.d.shop.map(x=>({...x}));
  parseIng(r.ingText).forEach(i=>{const q=i.q*f;let x=cur.find(y=>!y.done&&y.text.toLowerCase()==i.n.toLowerCase()&&(y.u||"")==i.u&&y.q!=null);
-  if(x){x.q+=q;x.qty=qs(x.q,x.u)}else{x={id:uid(),text:i.n,q,u:i.u,qty:qs(q,i.u),cat:"Rezept",done:false};cur.push(x)}
+  if(x){x.q+=q;x.qty=qs(x.q,x.u);if(!(x.cat||"").includes(r.name))x.cat=(x.cat&&x.cat!="Rezept"?x.cat+", ":"")+r.name}else{x={id:uid(),text:i.n,q,u:i.u,qty:qs(q,i.u),cat:r.name,done:false};cur.push(x)}
   const {id,...o}=x;upd("shop",id,o);c++});return c}
 const SYN={lakto:["lakto","milch","käse","joghurt","butter","sahne","parmesan","halloumi"],gluten:["gluten","weizen","nudel","spaghetti","brot","brötchen","mehl"],nuss:["nuss","nüsse"],fisch:["fisch","lachs","thunfisch"],soja:["soja"]};SYN.milch=SYN.lakto;
 const STOP=["keine","kein","ohne","allergie","unverträglichkeit","intoleranz","vegetarisch","vegan"];
@@ -153,23 +155,31 @@ function planPdf(){const J=window.jspdf;if(!J||!J.jsPDF)return toast("PDF-Biblio
  const name="Dienstplan.pdf";
  if(DL)DL.save({filename:name,data:doc.output("blob")}).catch(e=>{if(!e||e.code!="declined")toast("Speichern nicht möglich")});else doc.save(name)}
 // /PLANPDF
-const L=(t,h)=>`<label class="l">${t}${h}</label>`;
+let STD_BUSY=false;
+const hid=s=>{let h=5381;for(const ch of s)h=((h<<5)+h+ch.charCodeAt(0))|0;return (h>>>0).toString(36)};
+function ensureStd(){if(STD_BUSY||!S.code)return;const have=new Set(S.d.checks.map(x=>x.id)),txt=new Set(S.d.checks.map(x=>(x.list||"Übernahme")+"|"+x.text)),old=new Set(Object.values(DEF0).flat()),miss=[];
+ for(const[ls,cs]of Object.entries(DEF))for(const[c,items]of Object.entries(cs))items.forEach(t=>{const id="std_"+hid(ls+"|"+c+"|"+t);if(!have.has(id)&&!txt.has(ls+"|"+t))miss.push([id,ls,c,t])});
+ const junk=S.d.checks.filter(x=>!x.list&&old.has(x.text)&&!x.done&&!x.status&&!x.note);
+ if(!miss.length&&!junk.length)return;STD_BUSY=true;
+ batch(()=>{junk.forEach(x=>del("checks",x.id));miss.forEach(([id,ls,c,t])=>upd("checks",id,{list:ls,cat:c,text:t,std:true}))});setTimeout(()=>{STD_BUSY=false},5000)}
+const RESETS=[["checks","Checkliste zurücksetzen (Haken, Kreuze, Anmerkungen)"],["pack","Packliste zurücksetzen (Haken)"],["shop","Einkaufsliste leeren"],["duty","Dienste löschen"],["exp","Ausgaben löschen"],["stops","Stopps löschen"]];
+const LB=(t,h)=>`<label class="l">${t}${h}</label>`;
 const V={
 trip0(){const m=S.d.meta[0]||{};const days=m.start?Math.ceil((new Date(m.start)-Date.now())/864e5):null;
  return `<div class="c"><h2>${esc(m.name||"Unser Törn")}</h2>${days!=null?`<b>${days>0?`Noch ${days} Tage`:days==0?"Heute geht's los!":"Läuft / vorbei"}</b>`:""}
- ${L("Tripname",`<input id="m_name" data-c="meta" data-id="main" data-f="name" placeholder="z. B. Törn Kroatien" value="${esc(m.name)}">`)}
- <div class="r">${L("Start",`<input id="m_start" data-c="meta" data-id="main" data-f="start" type="date" value="${m.start||""}">`)}${L("Ende",`<input id="m_end" data-c="meta" data-id="main" data-f="end" type="date" value="${m.end||""}">`)}</div>
- <div class="r">${L("Starthafen",`<input id="m_from" data-c="meta" data-id="main" data-f="from" value="${esc(m.from)}">`)}${L("Zielhafen",`<input id="m_to" data-c="meta" data-id="main" data-f="to" value="${esc(m.to)}">`)}</div>
- ${L("Boot (Name, Typ, Länge)",`<input id="m_boat" data-c="meta" data-id="main" data-f="boat" value="${esc(m.boat)}">`)}${L("Charterfirma + Kontakt",`<input id="m_charter" data-c="meta" data-id="main" data-f="charter" value="${esc(m.charter)}">`)}
- ${L("Notfallnummern",`<input id="m_sos" data-c="meta" data-id="main" data-f="sos" value="${esc(m.sos)}">`)}${L("Budget gesamt (€)",`<input id="m_budget" data-c="meta" data-id="main" data-f="budget" type="number" value="${m.budget||""}">`)}
+ ${LB("Tripname",`<input id="m_name" data-c="meta" data-id="main" data-f="name" placeholder="z. B. Törn Kroatien" value="${esc(m.name)}">`)}
+ <div class="r">${LB("Start",`<input id="m_start" data-c="meta" data-id="main" data-f="start" type="date" value="${m.start||""}">`)}${LB("Ende",`<input id="m_end" data-c="meta" data-id="main" data-f="end" type="date" value="${m.end||""}">`)}</div>
+ ${LB("Heimathafen (Start & Ziel)",`<input id="m_from" data-c="meta" data-id="main" data-f="from" value="${esc(m.from)}">`)}${LB("Adresse Heimathafen",`<input id="m_addr" data-c="meta" data-id="main" data-f="addr" placeholder="Straße, Ort" value="${esc(m.addr)}">`)}${m.addr?`<a href="https://www.google.com/maps/search/?api=1&amp;query=${encodeURIComponent(m.addr)}" target="_blank" rel="noopener">📍 In Karten-App öffnen: ${esc(m.addr)}</a>`:""}
+ ${LB("Boot (Name, Typ, Länge)",`<input id="m_boat" data-c="meta" data-id="main" data-f="boat" value="${esc(m.boat)}">`)}${LB("Charterfirma + Kontakt",`<input id="m_charter" data-c="meta" data-id="main" data-f="charter" value="${esc(m.charter)}">`)}
+ ${LB("Notfallnummern",`<input id="m_sos" data-c="meta" data-id="main" data-f="sos" value="${esc(m.sos)}">`)}
  <small class="mu">Änderungen werden automatisch gespeichert.</small> ${who(m)}</div>`},
 trip(){const h=V.trip0();if(S.admin)return `<div class="c mu">🛡️ Du bist als Admin angemeldet.</div>`+h;return h.replace(/<input /g,"<input disabled ").replace(/<small class="mu">Änderungen werden automatisch gespeichert\.<\/small>/,'<small class="mu">🔒 Nur der Admin kann die Trip-Daten ändern.</small>')},
 crew(){return `<div class="c">${S.admin?`<h3>Person hinzufügen</h3><div class="r"><input id="cr_n" placeholder="Name"><button class="s p" data-a="addcrew">+</button></div>`:""}<div class="r"><button data-a="exportcrew">Crewliste (CSV)</button></div></div>
- <div class="c r"><button data-a="logout">Person wechseln</button><button data-a="leave">Trip verlassen</button></div><h3>Crew (${S.d.crew.length})</h3>`+
- S.d.crew.map(p=>{const PV=(k,t,ty)=>(S.admin||p.id==S.me)?`<label class="l">${t}<input data-c="private" data-f="${k}" data-id="${p.id}" ${ty?`type="${ty}"`:""} value="${esc((S.d.private.find(z=>z.id==p.id)||{})[k])}"></label>`:"";const F=(k,t,ty,w)=>`<label class="l${w?" w":""}">${t}<input data-c="crew" data-f="${k}" data-id="${p.id}" ${ty?`type="${ty}"`:""} value="${esc(p[k])}"></label>`;
+ <h3>Crew (${S.d.crew.length})</h3>`+
+ S.d.crew.map(p=>{const F=(k,t,ty,w)=>`<label class="l${w?" w":""}">${t}<input data-c="crew" data-f="${k}" data-id="${p.id}" ${ty?`type="${ty}"`:""} value="${esc(p[k])}"></label>`;
  return `<details class="c" data-oc="${p.id}" ${S.oc&&S.oc[p.id]?"open":""}><summary><b>${esc(p.name)}</b>${p.id==S.me?" (du)":""} <small class="mu">· ${esc(p.role||"Crew")}${p.arr?" · "+esc(p.arr):""}</small></summary>
  <div class="g">${F("name","Name")}<label class="l">Rolle<select data-c="crew" data-f="role" data-id="${p.id}">${["Crew","Skipper","Co-Skipper"].map(r=>`<option ${p.role==r?"selected":""}>${r}</option>`).join("")}</select></label>
- ${PV("dob","Geburtsdatum","date")}${PV("idnr","Nr. Personalausweis")}${F("addr","Anschrift",0,1)}${F("city","Wohnort",0,1)}${F("emerg","Notfallkontakt und Nummer",0,1)}${F("arr","Anreise mit (Name / woher)",0,1)}${F("diet","Ernährung / Allergien",0,1)}</div>
+ ${F("arr","Anreise mit (Name / woher)",0,1)}${F("diet","Ernährung / Allergien",0,1)}</div>
  ${S.admin?`<button class="x" data-a="delcrew" data-id="${p.id}">${S.arm=="c"+p.id?"Sicher?":"Person entfernen"}</button>`:""}</details>`}).join("")},
 plan(){const D=days();if(!D.length)return `<div class="c">Bitte zuerst im Trip-Tab Start- und Enddatum eintragen.</div>`;
  const pn=id=>S.d.plan.find(x=>x.id==id)||{},du=(d,t)=>(S.d.duty.find(x=>x.id==d+"_"+t)||{}).persons||[];
@@ -208,27 +218,34 @@ rec(){const n=S.persons||S.d.crew.length||4,veg=r=>/veg/i.test(r.tags||""),R=S.d
 pack(){const me=S.me,rel=S.d.pack.filter(x=>!x.who||x.who==me),isd=x=>!!(x.done&&x.done[x.who||me]),ok=rel.filter(isd).length;
  const cats=[...new Set(S.d.pack.map(x=>x.cat))];
  return `<div class="c"><b>Meine Packliste: ${ok}/${rel.length}</b><div class="bar"><i style="width:${rel.length?ok/rel.length*100:0}%"></i></div>
- <div class="r"><button data-a="seedpack">Standardliste laden</button><button data-a="openpack">${S.open?"Alle zeigen":"Nur offene"}</button></div></div>
+ <div class="r">${S.admin?`<button data-a="seedpack">Standardliste laden</button>`:""}<button data-a="openpack">${S.open?"Alle zeigen":"Nur offene"}</button></div></div>
  <div class="c"><div class="r"><input id="pk_t" placeholder="Neuer Gegenstand"><input id="pk_c" placeholder="Kategorie" value="Sonstiges"></div>
- <div class="r"><select id="pk_w"><option value="">Jeder bringt selbst mit</option>${S.d.crew.map(p=>`<option value="${p.id}">Nur ${esc(p.name)}</option>`).join("")}</select><button class="s p" data-a="addpack">+</button></div></div>`+
+ <div class="r"><select id="pk_w"><option value="">Alle bringen selbst mit</option>${S.d.crew.map(p=>`<option value="${p.id}">${esc(p.name)} bringt mit</option>`).join("")}</select><button class="s p" data-a="addpack">+</button></div></div>`+
  cats.map(c=>`<div class="c"><h3>${esc(c)}</h3>`+S.d.pack.filter(x=>x.cat==c&&(S.open?!isd(x):true)).map(x=>`<div class="r"><input type="checkbox" class="s" style="width:28px;height:28px" data-a="tickpack" data-id="${x.id}" ${isd(x)?"checked":""}>
- <span class="${isd(x)?"done":""}">${esc(x.text)}${x.who?` <small class="mu">→ ${esc(nm(x.who))}</small>`:""}</span><button class="s x" data-a="delpack" data-id="${x.id}">✕</button></div>`).join("")+`</div>`).join("")},
-check(){const cats=[...new Set(S.d.checks.map(c=>c.cat))],tot=S.d.checks.length,ok=S.d.checks.filter(c=>c.done).length;
- return `<div class="c"><b>Bootsübernahme: ${ok}/${tot}</b><div class="bar"><i style="width:${tot?ok/tot*100:0}%"></i></div>
- <div class="r"><button data-a="seed">Standardpunkte laden</button><button data-a="defects">Nur Mängel</button><button data-a="exportdef">Export</button></div></div>
+ <span class="${isd(x)?"done":""}">${esc(x.text)}</span><select class="s" style="width:auto;max-width:130px" data-c="pack" data-f="who" data-id="${x.id}" title="Wer bringt das mit?"><option value="">Alle</option>${S.d.crew.map(p=>`<option value="${p.id}" ${x.who==p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select><button class="s x" data-a="delpack" data-id="${x.id}">✕</button></div>`).join("")+`</div>`).join("")},
+set(){const a=S.admin;
+ return `<div class="c"><h3>Einstellungen</h3><small class="mu">Trip: ${esc(S.code)} · ${a?"🛡️ Admin":"Crew"}${S.me?" · "+esc(nm(S.me)):""}</small>
+ <button class="blk" data-a="logout">Person wechseln</button><button class="blk" data-a="leave">Trip verlassen</button>${a?`<button class="blk" data-a="adminoff">Als Admin abmelden</button>`:""}</div>`+
+ (a?`<div class="c"><h3>Zurücksetzen</h3><small class="mu">Gilt für alle im Trip. Zum Bestätigen zweimal tippen.</small>${RESETS.map(([k,t])=>`<button class="blk x" data-a="reset" data-k="${k}">${S.arm=="rs"+k?"Sicher? Nochmal tippen":t}</button>`).join("")}</div>
+ <div class="c"><h3>Datenschutz</h3><small class="mu">Löscht Anschrift, Wohnort, Notfallkontakt sowie Ausweis- und Geburtsdaten aus früheren Eingaben.</small><button class="blk x" data-a="purge">${S.arm=="purge"?"Sicher? Nochmal tippen":"Persönliche Daten löschen"}</button></div>`:`<div class="c mu">Zurücksetzen und weitere Optionen sind nur für Admins verfügbar.</div>`)},
+check(){const L0=S.cl||"Übernahme",all=S.d.checks.filter(x=>(x.list||"Übernahme")==L0),cats=[...new Set(all.map(c=>c.cat))],tot=all.length,ok=all.filter(c=>c.done).length;
+ return `<div class="c"><div class="r"><button class="${L0=="Übernahme"?"p":""}" data-a="cl" data-v="Übernahme">Übernahme</button><button class="${L0=="Rückgabe"?"p":""}" data-a="cl" data-v="Rückgabe">Rückgabe</button></div>
+ <b>Boots${L0.toLowerCase()}: ${ok}/${tot}</b><div class="bar"><i style="width:${tot?ok/tot*100:0}%"></i></div>
+ <div class="r"><button data-a="defects">${S.onlyDef?"Alle zeigen":"Nur Mängel"}</button><button data-a="exportdef">Export</button></div></div>
  <div class="c"><div class="r"><input id="ck_t" placeholder="Neuer Punkt"><input id="ck_c" placeholder="Kategorie" value="Sonstiges"><button class="s p" data-a="addcheck">+</button></div></div>`+
- cats.map(c=>`<div class="c"><h3>${esc(c)}</h3>`+S.d.checks.filter(x=>x.cat==c&&(!S.onlyDef||x.status!="OK"&&x.status)).map(x=>`
- <div class="r"><input type="checkbox" class="s" style="width:28px;height:28px" data-a="tick" data-id="${x.id}" ${x.done?"checked":""}>
- <span class="${x.done?"done":""}">${esc(x.text)}</span>
- <select class="s" style="width:auto" data-f="status" data-id="${x.id}">${["","OK","Mangel","Fehlt"].map(s=>`<option ${x.status==s?"selected":""}>${s}</option>`).join("")}</select>
- <button class="s x" data-a="delcheck" data-id="${x.id}">✕</button></div>
- <input data-f="note" data-id="${x.id}" placeholder="Anmerkung" value="${esc(x.note)}">${who(x)}`).join("")+`</div>`).join("")},
-shop(){const l=S.d.shop.slice().sort((a,b)=>(a.done|0)-(b.done|0)||(a.cat||"").localeCompare(b.cat||""));
- return `<div class="c"><div class="r"><input id="s_t" placeholder="Artikel"><input id="s_q" placeholder="Menge" style="max-width:90px"><input id="s_c" placeholder="Kategorie" style="max-width:120px"><button class="s p" data-a="addshop">+</button></div>
+ cats.map(c=>{const it=all.filter(x=>x.cat==c),sh=it.filter(x=>!S.onlyDef||x.status=="Mangel"||x.status=="Fehlt");if(!sh.length)return"";
+ return `<div class="c"><h3>${esc(c)} <small class="mu">${it.filter(x=>x.done).length}/${it.length}</small></h3>`+sh.map(x=>`
+ <div class="r"><button class="s cb ok${x.status=="OK"||(x.done&&!x.status)?" on":""}" data-a="ckok" data-id="${x.id}" title="In Ordnung">✓</button><button class="s cb no${x.status=="Mangel"||x.status=="Fehlt"?" on":""}" data-a="ckno" data-id="${x.id}" title="Nicht in Ordnung">✗</button>
+ <span class="${x.status=="OK"||(x.done&&!x.status)?"done":""}">${esc(x.text)}</span>
+ ${x.std?"":`<button class="s" data-a="delcheck" data-id="${x.id}" title="Punkt löschen">🗑</button>`}</div>
+ <input data-f="note" data-id="${x.id}" placeholder="Anmerkung" value="${esc(x.note)}">${who(x)}`).join("")+`</div>`}).join("")},
+shop(){const cats=[...new Set(S.d.shop.map(x=>x.cat||"Sonstiges"))].sort((a,b)=>a.localeCompare(b,"de"));
+ return `<div class="c"><div class="r"><input id="s_t" placeholder="Artikel"><input id="s_q" placeholder="Menge" style="max-width:90px"></div><div class="r"><input id="s_c" list="catlist" placeholder="Kategorie" value="Sonstiges"><button class="s p" data-a="addshop">+</button></div>
+ <datalist id="catlist">${["Frühstück","Getränke","Snacks","Obst & Gemüse","Sonstiges"].map(c=>`<option value="${c}">`).join("")}</datalist>
  <div class="r"><button data-a="exportshop">Als Text kopieren</button><button class="x" data-a="clearshop">Erledigte löschen</button></div></div>`+
- l.map(x=>`<div class="c r"><input type="checkbox" class="s" style="width:28px;height:28px" data-a="tickshop" data-id="${x.id}" ${x.done?"checked":""}>
- <span class="${x.done?"done":""}">${esc(x.qty)} ${esc(x.text)} <small class="mu">${esc(x.cat)}</small><br>${who(x)}</span>
- ${x.done?`<input id="pay_${x.id}" type="number" step="0.01" placeholder="€" style="max-width:80px"><button class="s" data-a="pay" data-id="${x.id}">💶</button>`:""}</div>`).join("")},
+ cats.map(c=>`<div class="c"><h3>${esc(c)}</h3>`+S.d.shop.filter(x=>(x.cat||"Sonstiges")==c).sort((a,b)=>(a.done|0)-(b.done|0)).map(x=>`<div class="r"><input type="checkbox" class="s" style="width:28px;height:28px" data-a="tickshop" data-id="${x.id}" ${x.done?"checked":""}>
+ <span class="${x.done?"done":""}">${esc(x.qty)} ${esc(x.text)}<br>${who(x)}</span>
+ ${x.done?`<input id="pay_${x.id}" type="number" step="0.01" placeholder="€" style="max-width:80px"><button class="s" data-a="pay" data-id="${x.id}">💶</button>`:""}</div>`).join("")+`</div>`).join("")},
 map(){return `<div id="map"></div><div class="c"><b>Heute Abend bin ich hier</b>
  <input id="st_n" placeholder="Hafen / Ankerplatz"><input id="st_note" placeholder="Notiz"><input id="st_d" type="date" value="${new Date().toISOString().slice(0,10)}">
  <div class="r"><button data-a="gps" class="p">📍 GPS</button><button data-a="tapmap">Auf Karte tippen</button></div></div>
@@ -258,7 +275,8 @@ function drawMap(){map=L.map("map").setView([54,10],6);
  if(s.length)map.fitBounds(s.map(p=>[p.lat,p.lng]),{padding:[30,30],maxZoom:11});
  map.on("click",e=>{if(S.tapping){saveStop(e.latlng.lat,e.latlng.lng);S.tapping=0}})}
 function saveStop(lat,lng){add("stops",{lat,lng,name:$("#st_n").value||"Stopp",note:$("#st_note").value,date:$("#st_d").value})}
-const DEF={"Rigg & Segel":["Großsegel / Reffeinrichtung","Fock / Rollanlage","Fallen & Schoten","Wanten & Stagen"],"Motor":["Ölstand","Kühlwasser","Impeller-Ersatz","Dieselvorrat"],"Elektrik":["Batterien / Landstrom","Navigationslichter","Funkgerät (VHF)","Bilgepumpe"],"Sicherheit":["Rettungswesten","Rettungsinsel","Feuerlöscher","Erste-Hilfe-Kasten","Signalmittel","Lifebelts"],"Küche":["Gasanlage / Absperrhahn","Kocher","Geschirr","Frischwasser"],"Deck":["Anker & Kette","Festmacher","Fender","Beiboot"],"Papiere":["Chartervertrag","Bootspapiere","Versicherung","Funkzeugnis"]};
+const DEF0={"Rigg & Segel":["Großsegel / Reffeinrichtung","Fock / Rollanlage","Fallen & Schoten","Wanten & Stagen"],"Motor":["Ölstand","Kühlwasser","Impeller-Ersatz","Dieselvorrat"],"Elektrik":["Batterien / Landstrom","Navigationslichter","Funkgerät (VHF)","Bilgepumpe"],"Sicherheit":["Rettungswesten","Rettungsinsel","Feuerlöscher","Erste-Hilfe-Kasten","Signalmittel","Lifebelts"],"Küche":["Gasanlage / Absperrhahn","Kocher","Geschirr","Frischwasser"],"Deck":["Anker & Kette","Festmacher","Fender","Beiboot"],"Papiere":["Chartervertrag","Bootspapiere","Versicherung","Funkzeugnis"]};
+const DEF={"Übernahme": {"Allgemeines & Dokumente": ["Chartervertrag / Crewliste / Versicherungsnachweise geprüft", "Boots-Papiere & Zulassung vorhanden", "Funkzeugnisse (wenn Funkgerät vorhanden)", "Notrufnummern & Charterbasis-Kontaktdaten notiert", "Übergabeprotokoll vorhanden (Fotos machen!)"], "Außencheck (Deck & Rumpf)": ["Rumpf außen: Sichtprüfung auf Kratzer, Dellen, Lackschäden, Osmoseblasen", "Kiel und Ruder: Sichtprüfung (sofern möglich im Hafen / mit Taucherbrille)", "Propeller: Unversehrt, keine Leinen/Plastikreste", "Reling & Püttinge: Fest, keine verbogenen Teile, Splinte vorhanden", "Bugkorb/Heckkorb: Stabilität checken, Splinte vorhanden", "Niedergang: Luk und Steckschott prüfen. Abschließen testen!", "Flagge und Flaggenstock: vorhanden und i.O.?", "Anker & Ketten: Zustand des Ankers", "Anker & Ketten: Verbindung von Anker zur Kette prüfen", "Anker & Ketten: Befestigung der Kette am Ankerkasten", "Anker & Ketten: Kettenlänge dokumentieren (Markierungen vorhanden?)", "Anker & Ketten: Kettenstopper funktionstüchtig", "Anker & Ketten: Ankerwinch testen elektrisch und mechanisch", "Winschen: Leichtgängig, keine abgebrochenen Teile", "Luken/Fenster: Scharniere & Dichtungen prüfen (Undichtigkeit vermeiden!), Kratzer und Risse prüfen", "Rettungsinsel: Vorhanden, Plombe/Siegel intakt, Service-Datum prüfen", "Fender & Festmacherleinen: Anzahl & Zustand dokumentieren", "Bimini / Sprayhood: Funktion, Risse oder Schäden", "Außenbeleuchtung: Positionslichter, Ankerlicht – testen!", "Ruder & Steuersystem: Spiel kontrollieren, Notpinne vorhanden", "Landstromkabel und Frischwasserschlauch: vorhanden und i.O.? Werden Adapter benötigt?"], "Mast & Segel": ["Segelzustand: Großsegel, Genua/Fock – auf Risse, Scheuerstellen, Nähte prüfen", "Rollreffanlagen: Testen (Ein-/Ausrollen ohne Haken)", "Laufendes Gut: Schoten, Fallen – keine Auflösungen, funktionstüchtige Blöcke", "Wanten & Stagen: Keine Roststellen, Spannung prüfen"], "Motor & Technik": ["Motorlauf: Starten im Leerlauf, Geräusche/Qualm? + Wasserdurchlauf (Seeventil Motor explizit prüfen)", "Ölstand, Kühlwasserstand, Keilriemen prüfen", "Saildrive Öl prüfen (Öl darf nicht schaumig sein)", "Bordwerkzeuge & Ersatzteile: Ölfilter, Impeller, Werkzeugkasten vorhanden", "Batterien: Ladezustand anzeigen lassen, Schalterstellung checken", "Treibstofftank: Füllstand dokumentieren, Tankdeckel + Schlüssel", "Echolot: Ab wo wird gemessen? Ab tiefster Stelle oder ab Wasseroberfläche?"], "Innenbereich": ["Seeventile: Alle Ventile durchschalten (leichtgängig, markieren)", "Bilge: Trocken, keine Ölrückstände", "WC/Schwarzwassertank: Funktion, Ventile, Pumpen, Klobürste, Fäkalientank zeigen + erklären lassen", "Frischwassertank: Füllstand & Qualität checken", "Frischwassertank: Wo ist das Umschaltventil auf zweiten Tank?", "Kabinen & Polster: Keine Stockflecken, sauber, Zustand dokumentieren"], "Küche / Pantry": ["Gasflaschen voll? Ersatzflasche?", "Gasprüfung (Schnuppern + Test)", "Herd & Kühlschrank funktionstüchtig", "Kratzer an Möbeln?"], "Küche – Ausstattung": ["Große Teller", "Kleine Teller", "Tiefe Teller", "Korkenzieher", "Suppenkelle", "Topfuntersetzer", "Schalen", "Schneidebrett", "Becher", "Nudelsieb", "Gläser", "Bratpfannen", "Messer", "Töpfe (große und kleine)", "Gabeln", "Alles für Kaffee/Tee", "Löffel", "Salatschüsseln", "Teelöffel", "Eierbecher", "Schneidemesser groß", "Auflaufform", "Schneidemesser klein", "Wasserkessel", "Pfannenheber", "Brotkorb", "Salatbesteck", "Mülleimer/Mülltüten", "Schere", "Handfeger und Schaufel", "Gemüseschäler", "Wischlappen/Abwaschbürste", "Dosenöffner"], "Elektrik innen": ["Navigationslichter, Innenbeleuchtung, Steckdosen (12V/220V) testen", "Schaltpanel durchgehen", "Position erfragen: Sicherung Ankerwinch"], "Navigation": ["Plotter, Kompass, Logge, Lot: Funktion prüfen", "Funkgerät: Funktionstest (DSC, Notrufknopf nicht auslösen!)", "Kartenmaterial aktuell und vollständig?", "Fernglas, Handpeilkompass"], "Sicherheitsausrüstung": ["Rettungswesten: Anzahl, automatische Patronen i.O.?", "Lifebelts & Sicherheitsleinen (zählen)", "Feuerlöscher: Prüfdatum", "Notsignale: Raketen, Rauch, Leuchtraketen – Ablaufdatum?", "Erste-Hilfe-Kasten: Vollständig & aktuell", "Notpinne, Bootshaken, Eimer, Pütz", "Werkzeugkasten, Taschenlampe (funktioniert sie?)", "Papiere: Hafenhandbuch, Revierführer, Logbuch, Bedienungsanleitungen"], "Zusätzliche Ausstattung (optional)": ["Dinghi: Zustand, Pumpe, Paddel, Motor läuft?", "Leinen zählen und dokumentieren", "Fender zählen und dokumentieren", "Außenborder: Tank voll? Start getestet?", "Badeleiter & Dusche außen", "Autopilot (+/- 10° verändern und prüfen, ob Ruder sich bewegt)", "WLAN, Inverter, Heizung, Klimaanlage testen (falls vorhanden)", "Boden-Luken öffnen und kontrollieren auf Wasser / Beschädigung"], "Fotos & Protokoll": ["Unterwasserfotos vom letzten Törn", "VOR Abfahrt: Rundgang mit Handyvideos & Fotos! Auch Kleinigkeiten dokumentieren.", "Mängel im Übergabeprotokoll schriftlich & mit Fotoanhang fixieren!"]}, "Rückgabe": {"Häufige Beanstandungen bei der Rückgabe": ["Rumpf, Reling & Bug-/Heckkorb ohne Beschädigungen (Kratzer/Dellen vom Anlegen oder beim Hafenmanöver)", "Segel ohne Risse oder beschädigte Nähte (oft durch falsches Reffen, unachtsames Bergen oder starkes Schlagenlassen)", "Leinen & Schoten nicht verknotet oder kaputt (besonders bei unsachgemäßem Aufbewahren)", "Anker + Kette: kein verbogener Anker, Kette korrekt verstaut, keine Schäden am Bugbeschlag", "WC/Abwassersystem nicht verstopft (häufigste Beanstandung bei unsachgemäßer Nutzung)", "Motor: Öl/Kühlwasser nachgefüllt (Unzureichendes Nachfüllen wird oft als Versäumnis dokumentiert)", "Ausrüstung vollständig (verschwundene Fender, Leinen, Rettungswesten)", "Bimini/Sprayhood ohne Schäden (falsches Handling oder Sturm)", "Gründlich gereinigt, vor allem innen (Bilge, WC, Küche, Polster)", "Elektronik trocken und unbeschädigt (Plotter, Funkgeräte durch Salzwasser, Regen oder falsche Nutzung)"]}};
 
 // ---------- Events ----------
 document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab],[data-a]");if(!t)return;
@@ -266,11 +284,11 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab]
  const a=t.dataset.a,id=t.dataset.id,v=i=>$(i).value.trim();
  if(a=="addcrew"){if(!S.admin)return toast("Nur der Admin kann Personen hinzufügen");if(v("#cr_n"))add("crew",{name:v("#cr_n"),role:"Crew",diet:""})}
  else if(a=="delcrew"){if(!S.admin)return toast("Nur der Admin kann Personen entfernen");if(sure("c"+id)){batch(()=>{S.d.duty.filter(x=>x.persons.includes(id)).forEach(x=>{const r=x.persons.filter(q=>q!=id);r.length?upd("duty",x.id,{persons:r}):del("duty",x.id)});del("crew",id);del("private",id)});if(id==S.me){S.me=localStorage.me="";if(unP){unP();unP=null}}}}
- else if(a=="seedpack"){batch(()=>{for(const[c,l]of Object.entries(PACK))l.forEach(x=>{if(!S.d.pack.some(y=>y.text==x))add("pack",{cat:c,text:x,who:"",done:{}})})})}
+ else if(a=="seedpack"){if(!S.admin)return toast("Nur der Admin kann die Standardliste laden");batch(()=>{for(const[c,l]of Object.entries(PACK))l.forEach(x=>{if(!S.d.pack.some(y=>y.text==x))add("pack",{cat:c,text:x,who:"",done:{}})})})}
  else if(a=="addpack"){if(v("#pk_t"))add("pack",{cat:v("#pk_c")||"Sonstiges",text:v("#pk_t"),who:$("#pk_w").value,done:{}})}
  else if(a=="tickpack"){const x=S.d.pack.find(y=>y.id==id);upd("pack",id,{done:{...(x.done||{}),[x.who||S.me]:t.checked}})}
  else if(a=="delpack")del("pack",id);
- else if(a=="exportcrew"){const K=[["name","Name"],["addr","Anschrift"],["city","Wohnort"],["emerg","Notfallkontakt und Nummer"],["idnr","Nummer Personalausweis"],["dob","Geburtsdatum"],["arr","Anreise mit (Name / woher)"],["role","Rolle"],["diet","Ernährung / Allergien"]],q=x=>'"'+String(x??"").replace(/"/g,'""')+'"';
+ else if(a=="exportcrew"){const K=[["name","Name"],["arr","Anreise mit (Name / woher)"],["role","Rolle"],["diet","Ernährung / Allergien"]],q=x=>'"'+String(x??"").replace(/"/g,'""')+'"';
   dl("Crewliste.csv","\ufeff"+K.map(k=>q(k[1])).join(";")+"\n"+S.d.crew.map(p=>K.map(k=>q(gv(p,k[0]))).join(";")).join("\n"))}
  else if(a=="seedrec"){batch(()=>SEEDR.forEach(r=>{if(!S.d.recipes.some(y=>y.name==r.name))add("recipes",r)}))}
  else if(a=="addrec"){if(!v("#rc_n"))return toast("Name fehlt");add("recipes",{name:v("#rc_n"),portions:+v("#rc_p")||4,time:v("#rc_t"),tags:v("#rc_g"),allergens:v("#rc_a"),ingText:$("#rc_i").value,steps:$("#rc_s").value})}
@@ -284,21 +302,39 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab]
  else if(a=="clearduty"){if(!S.admin)return toast("Nur der Admin kann Dienste löschen");if(sure("duty")){batch(()=>S.d.duty.forEach(x=>del("duty",x.id)))}}
  else if(a=="mine"){S.mine=!S.mine;render()}
  else if(a=="logout"){S.me=localStorage.me="";if(unP){unP();unP=null}S.d.private=[];render()}
- else if(a=="setcode"){const c=v("#code").replace(/[^A-Za-z0-9_-]/g,"");if(c.length<4)return toast("Mindestens 4 Zeichen (Buchstaben, Zahlen, - oder _)");S.code=localStorage.code=c;connect();render()}
  else if(a=="leave"){S.code=localStorage.code="";S.me=localStorage.me="";unsubs.forEach(u=>u());unsubs=[];if(unP){unP();unP=null}Object.keys(S.d).forEach(k=>S.d[k]=[]);S.admin=false;render()}
   else if(a=="join"){let who=$("#who").value;const nn=v("#newname");const pwEl=$("#adm"),pw=pwEl?pwEl.value.trim():"";let adm=S.admin;if(pw&&!adm){const er=await claimAdmin(pw);if(er)return toast(er);adm=true}S.admin=adm;if(!who&&!nn)return toast("Bitte Namen wählen oder eintragen");if(nn&&!adm)return toast("Neue Personen kann nur der Admin anlegen");if(nn){who=add("crew",{name:nn,role:"Crew",diet:""})}
   if(who){S.me=localStorage.me=who;setMember();listenPrivate();render()}}
  else if(a=="savemeta"){if(!S.admin)return toast("Nur der Admin darf Trip-Daten ändern");const o={};["name","start","end","from","to","boat","charter","sos"].forEach(k=>o[k]=v("#m_"+k));o.budget=+v("#m_budget")||0;upd("meta","main",o)}
- else if(a=="seed"){for(const[c,l]of Object.entries(DEF))for(const x of l)add("checks",{cat:c,text:x,status:"",done:false,note:""})}
- else if(a=="addcheck"&&v("#ck_t"))add("checks",{cat:v("#ck_c")||"Sonstiges",text:v("#ck_t"),status:"",done:false,note:""});
+ else if(a=="seed"){const run=()=>{S.d.checks.filter(x=>!x.list&&Object.values(DEF0).flat().includes(x.text)&&!x.done&&!x.status&&!x.note).forEach(x=>del("checks",x.id));
+  for(const[ls,cs]of Object.entries(DEF))for(const[c,items]of Object.entries(cs))items.forEach(t=>{if(!S.d.checks.some(x=>(x.list||"Übernahme")==ls&&x.text==t))add("checks",{list:ls,cat:c,text:t,status:"",done:false,note:""})})};
+  typeof batch=="function"?batch(run):run()}
+  else if(a=="addcheck"&&v("#ck_t"))add("checks",{list:S.cl||"Übernahme",cat:v("#ck_c")||"Sonstiges",text:v("#ck_t"),status:"",done:false,note:""});
  else if(a=="tick")upd("checks",id,{done:t.checked});
  else if(a=="delcheck")del("checks",id);
+ else if(a=="ckok"||a=="ckno"){const x=S.d.checks.find(y=>y.id==id),on=a=="ckok"?(x.status=="OK"||(x.done&&!x.status)):(x.status=="Mangel"||x.status=="Fehlt");upd("checks",id,on?{status:"",done:false}:{status:a=="ckok"?"OK":"Mangel",done:true})}
+ else if(a=="reset"){if(!S.admin)return toast("Nur der Admin darf zurücksetzen");const k=t.dataset.k;if(!sure("rs"+k))return;const FV=firebase.firestore.FieldValue;
+  batch(()=>{if(k=="checks")S.d.checks.forEach(x=>upd("checks",x.id,{status:"",done:false,note:""}));else if(k=="pack")S.d.pack.forEach(x=>upd("pack",x.id,{done:FV.delete()}));else S.d[k].forEach(x=>del(k,x.id))});toast("Zurückgesetzt")}
+ else if(a=="adminoff"){tripRef().collection("admins").doc(uidAuth).delete().then(()=>{S.admin=false;toast("Als Admin abgemeldet");render()}).catch(e=>toast("Abmelden nicht möglich ("+(e.code||e)+"). Sind die neuen Firestore-Regeln veröffentlicht?"))}
+ else if(a=="purge"){if(!S.admin)return;if(!sure("purge"))return;const FV=firebase.firestore.FieldValue;
+  batch(()=>S.d.crew.forEach(p=>upd("crew",p.id,{addr:FV.delete(),city:FV.delete(),emerg:FV.delete()})));
+  colRef("private").get().then(q=>{const b=db.batch();q.docs.forEach(d=>b.delete(d.ref));return b.commit()}).then(()=>toast("Persönliche Daten gelöscht")).catch(e=>toast("Löschen teilweise nicht möglich: "+(e.code||e)))}
+ else if(a=="ntoggle"){S.nt=!S.nt;render()}
+ else if(a=="setcode"){const c=v("#code").replace(/[^A-Za-z0-9_-]/g,"");if(c.length<4)return toast("Mindestens 4 Zeichen (Buchstaben, Zahlen, - oder _)");if(!uidAuth)return toast("Noch nicht bei Firebase angemeldet"+(authErr?" ("+authErr+")":""));
+  try{const d=await wt(db.collection("trips").doc(c).get());if(!d.exists)return toast("Dieses Trip-Passwort gibt es nicht. Bitte Schreibweise prüfen oder „Neuen Trip anlegen“ wählen.")}catch(e){return toast(e.code=="permission-denied"?"Kein Zugriff – sind die neuen Firestore-Regeln veröffentlicht?":"Keine Verbindung zu Firebase")}
+  S.code=localStorage.code=c;connect();render()}
+ else if(a=="newtrip"){const c=v("#nt_code").replace(/[^A-Za-z0-9_-]/g,""),pw=v("#nt_pw");if(c.length<4)return toast("Mindestens 4 Zeichen (Buchstaben, Zahlen, - oder _)");if(!pw)return toast("Admin-Passwort eintragen");if(!uidAuth)return toast("Noch nicht bei Firebase angemeldet"+(authErr?" ("+authErr+")":""));
+  try{const d=await wt(db.collection("trips").doc(c).get());if(d.exists)return toast("Dieses Trip-Passwort gibt es schon. Bitte ein anderes wählen oder „Weiter“ nutzen.")}catch(e){return toast("Keine Verbindung zu Firebase")}
+  S.code=c;const er=await claimAdmin(pw);if(er){S.code="";return toast(er)}
+  try{await wt(db.collection("trips").doc(c).set({created:Date.now()}))}catch(e){S.code="";return toast("Trip konnte nicht angelegt werden ("+(e.code||e)+")")}
+  S.admin=true;localStorage.code=c;S.nt=false;connect();render()}
+ else if(a=="cl"){S.cl=t.dataset.v;render()}
  else if(a=="defects"){S.onlyDef=!S.onlyDef;render()}
- else if(a=="exportdef")dl("Maengel.txt",S.d.checks.filter(c=>c.status=="Mangel"||c.status=="Fehlt").map(c=>`[${c.status}] ${c.cat}: ${c.text} – ${c.note||""}`).join("\n")||"Keine Mängel");
+ else if(a=="exportdef")dl("Maengel.txt",S.d.checks.filter(c=>(c.list||"Übernahme")==(S.cl||"Übernahme")&&(c.status=="Mangel"||c.status=="Fehlt")).map(c=>`[${c.status}] ${c.cat}: ${c.text} – ${c.note||""}`).join("\n")||"Keine Mängel");
  else if(a=="addshop"&&v("#s_t")){add("shop",{text:v("#s_t"),qty:v("#s_q"),cat:v("#s_c"),done:false})}
  else if(a=="tickshop")upd("shop",id,{done:t.checked});
  else if(a=="clearshop")S.d.shop.filter(x=>x.done).forEach(x=>del("shop",x.id));
- else if(a=="exportshop")navigator.clipboard.writeText(S.d.shop.filter(x=>!x.done).map(x=>`- ${x.qty} ${x.text}`).join("\n")).then(()=>toast("Kopiert"));
+ else if(a=="exportshop"){const g={};S.d.shop.filter(x=>!x.done).forEach(x=>{const c=x.cat||"Sonstiges";(g[c]=g[c]||[]).push("- "+x.qty+" "+x.text)});navigator.clipboard.writeText(Object.entries(g).map(([c,l])=>c+":\n"+l.join("\n")).join("\n\n")).then(()=>toast("Kopiert"))}
  else if(a=="pay"){const b=parseFloat(($("#pay_"+id).value||"").replace(",","."));
   if(!(b>0))return toast("Betrag eingeben");add("exp",{desc:"Einkauf: "+S.d.shop.find(x=>x.id==id).text,cents:Math.round(b*100),cat:"Verpflegung",payer:S.me,shares:splitEqual(Math.round(b*100),S.d.crew.map(p=>p.id))})}
  else if(a=="gps")navigator.geolocation.getCurrentPosition(p=>saveStop(p.coords.latitude,p.coords.longitude),()=>toast("Kein GPS – bitte auf die Karte tippen"));

@@ -18,7 +18,7 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);b
 nav{overflow-x:auto}nav button{flex:0 0 auto;min-width:78px;border:0;border-radius:0;padding:10px 2px;font-size:13px;background:none}nav .on{color:var(--ac);font-weight:700}
 .done{text-decoration:line-through;opacity:.5}#map{height:55vh;border-radius:12px}
 .bar{height:8px;background:var(--bd);border-radius:4px}.bar i{display:block;height:8px;background:var(--ok);border-radius:4px}
-.l{display:block;font-size:13px;color:var(--mu);margin-top:6px}.l input{margin-top:2px}details.c{padding:6px 12px}summary{cursor:pointer;min-height:36px;display:flex;align-items:center;gap:6px}.g{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.g .w{grid-column:1/-1}.g input,.g select{padding:8px;margin:1px 0}.duty{background:rgba(11,92,138,.14);border-left:6px solid var(--ac);border-radius:8px;padding:10px 12px;margin:8px 0}.duty>b{font-size:18px;display:block}.duty .pt{font-size:17px;display:block;margin-top:3px}.cb{width:40px;height:40px;min-height:40px;padding:0;border-radius:8px;font-size:22px;line-height:1;color:var(--mu)}.cb.ok.on{background:var(--ok);border-color:var(--ok);color:#fff}.cb.no.on{background:var(--bad);border-color:var(--bad);color:#fff}.blk{display:block;width:100%;margin:6px 0}.M{color:var(--bad)}.F{color:#d68910}
+.l{display:block;font-size:13px;color:var(--mu);margin-top:6px}.l input{margin-top:2px}details.c{padding:6px 12px}summary{cursor:pointer;min-height:36px;display:flex;align-items:center;gap:6px}.g{display:grid;grid-template-columns:1fr 1fr;gap:0 8px}.g .w{grid-column:1/-1}.g input,.g select{padding:8px;margin:1px 0}.duty{background:rgba(11,92,138,.14);border-left:6px solid var(--ac);border-radius:8px;padding:10px 12px;margin:8px 0}.duty>b{font-size:18px;display:block}.duty .pt{font-size:17px;display:block;margin-top:3px}.cb{width:40px;height:40px;min-height:40px;padding:0;border-radius:8px;font-size:22px;line-height:1;color:var(--mu)}.cb.ok.on{background:var(--ok);border-color:var(--ok);color:#fff}.cb.no.on{background:var(--bad);border-color:var(--bad);color:#fff}.blk{display:block;width:100%;margin:6px 0}.r>span{min-width:0;overflow-wrap:anywhere;-webkit-hyphens:auto;hyphens:auto}h3,summary{overflow-wrap:anywhere;-webkit-hyphens:auto;hyphens:auto}.c{min-width:0}.M{color:var(--bad)}.F{color:#d68910}
 </style></head><body>
 <main id="app"></main><nav id="nav"></nav>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -98,7 +98,7 @@ const PACK={"Dokumente & Geld":["Personalausweis / Reisepass","Führerschein / F
 "Hygiene & Medizin":["Sonnencreme","Persönliche Medikamente","Mittel gegen Seekrankheit","Zahnbürste & Kulturbeutel"],
 "Technik":["Handy + Ladekabel","Powerbank","Stirnlampe","Wasserdichte Handyhülle"],
 "Sonstiges":["Sonnenbrille mit Band","Weiche Tasche statt Hartschalenkoffer","Spiele / Bluetooth-Box"]};
-function days(){const m=S.d.meta[0]||{};if(!m.start||!m.end)return[];const o=[],e=new Date(m.end);for(let d=new Date(m.start),i=0;d<=e&&i<14;d.setUTCDate(d.getUTCDate()+1),i++)o.push(d.toISOString().slice(0,10));return o}
+function days(){const m=MM();if(!m.start||!m.end)return[];const o=[],e=new Date(m.end);for(let d=new Date(m.start),i=0;d<=e&&i<14;d.setUTCDate(d.getUTCDate()+1),i++)o.push(d.toISOString().slice(0,10));return o}
 const isRest=d=>/restaurant/i.test((S.d.plan.find(x=>x.id==d)||{}).dish||"");
 function setDuty(d,t,ps){upd("duty",d+"_"+t,{date:d,type:t,persons:ps})}
 function delDuty(d,t){del("duty",d+"_"+t)}
@@ -140,7 +140,7 @@ const gv=(p,k)=>["idnr","dob"].includes(k)?(S.d.private.find(z=>z.id==p.id)||{})
 let DL=null;(async()=>{try{DL=await window.claude.use("downloads")}catch(e){}})();
 function planPdf(){const J=window.jspdf;if(!J||!J.jsPDF)return toast("PDF-Bibliothek nicht geladen – Internet nötig");
  const D=days();if(!D.length)return toast("Erst Start- und Enddatum im Trip-Tab setzen");
- const m=S.d.meta[0]||{},pn=d=>S.d.plan.find(y=>y.id==d)||{},names=ids=>(ids||[]).map(nm).join(" & "),du=(d,t)=>(S.d.duty.find(x=>x.id==d+"_"+t)||{}).persons;
+ const m=MM(),pn=d=>S.d.plan.find(y=>y.id==d)||{},names=ids=>(ids||[]).map(nm).join(" & "),du=(d,t)=>(S.d.duty.find(x=>x.id==d+"_"+t)||{}).persons;
  const hasE=D.some(d=>pn(d).from||pn(d).to),gi=1+(hasE?1:0)+5;
  const head=["Tag"].concat(hasE?["Etappe"]:[],DUTIES.slice(0,5),["Gericht"],DUTIES.slice(5));
  const body=D.map(d=>{const x=pn(d),r=isRest(d),dt=new Date(d+"T12:00"),row=[dt.toLocaleDateString("de-DE",{weekday:"long"})+"\n"+dt.toLocaleDateString("de-DE",{day:"2-digit",month:"2-digit"})];
@@ -163,9 +163,14 @@ function ensureStd(){if(STD_BUSY||!S.code)return;const have=new Set(S.d.checks.m
  if(!miss.length&&!junk.length)return;STD_BUSY=true;
  batch(()=>{junk.forEach(x=>del("checks",x.id));miss.forEach(([id,ls,c,t])=>upd("checks",id,{list:ls,cat:c,text:t,std:true}))});setTimeout(()=>{STD_BUSY=false},5000)}
 const RESETS=[["checks","Checkliste zurücksetzen (Haken, Kreuze, Anmerkungen)"],["pack","Packliste zurücksetzen (Haken)"],["shop","Einkaufsliste leeren"],["duty","Dienste löschen"],["exp","Ausgaben löschen"],["stops","Stopps löschen"]];
+const STEMS=["kranken","versicherung","karte","sicherheit","ausrüstung","übergabe","protokoll","nachweis","wasser","tank","schlauch","leinen","lichter","kabel","strom","koffer","schalen","wechsel","kleidung","hülle","beleuchtung","kontakt","daten","treibstoff","festmacher","schwarz","frisch","positions","keilriemen","werkzeug","rettungs","westen","löscher","signal","navigation","handy"];
+const hy=t=>String(t).replace(/[A-Za-zÄÖÜäöüß]{13,}/g,w=>{const l=w.toLowerCase(),c=new Set();STEMS.forEach(s=>{let i=l.indexOf(s);while(i>=0){if(i>2&&i<w.length-2)c.add(i);i=l.indexOf(s,i+1)}});return [...w].map((ch,i)=>c.has(i)?"\u00AD"+ch:ch).join("")});
+const MM=()=>S.d.meta.find(x=>x.id=="main")||{};
+const SHOPCATS=["Frühstück","Getränke","Snacks","Obst & Gemüse","Sonstiges"],PACKCATS=Object.keys(PACK);
+const catList=(k,def)=>[...new Set([...def,...((S.d.meta.find(x=>x.id==k+"cats")||{}).list||[])])];
 const LB=(t,h)=>`<label class="l">${t}${h}</label>`;
 const V={
-trip0(){const m=S.d.meta[0]||{};const days=m.start?Math.ceil((new Date(m.start)-Date.now())/864e5):null;
+trip0(){const m=MM();const days=m.start?Math.ceil((new Date(m.start)-Date.now())/864e5):null;
  return `<div class="c"><h2>${esc(m.name||"Unser Törn")}</h2>${days!=null?`<b>${days>0?`Noch ${days} Tage`:days==0?"Heute geht's los!":"Läuft / vorbei"}</b>`:""}
  ${LB("Tripname",`<input id="m_name" data-c="meta" data-id="main" data-f="name" placeholder="z. B. Törn Kroatien" value="${esc(m.name)}">`)}
  <div class="r">${LB("Start",`<input id="m_start" data-c="meta" data-id="main" data-f="start" type="date" value="${m.start||""}">`)}${LB("Ende",`<input id="m_end" data-c="meta" data-id="main" data-f="end" type="date" value="${m.end||""}">`)}</div>
@@ -219,10 +224,10 @@ pack(){const me=S.me,rel=S.d.pack.filter(x=>!x.who||x.who==me),isd=x=>!!(x.done&
  const cats=[...new Set(S.d.pack.map(x=>x.cat))];
  return `<div class="c"><b>Meine Packliste: ${ok}/${rel.length}</b><div class="bar"><i style="width:${rel.length?ok/rel.length*100:0}%"></i></div>
  <div class="r">${S.admin?`<button data-a="seedpack">Standardliste laden</button>`:""}<button data-a="openpack">${S.open?"Alle zeigen":"Nur offene"}</button></div></div>
- <div class="c"><div class="r"><input id="pk_t" placeholder="Neuer Gegenstand"><input id="pk_c" placeholder="Kategorie" value="Sonstiges"></div>
- <div class="r"><select id="pk_w"><option value="">Alle bringen selbst mit</option>${S.d.crew.map(p=>`<option value="${p.id}">${esc(p.name)} bringt mit</option>`).join("")}</select><button class="s p" data-a="addpack">+</button></div></div>`+
- cats.map(c=>`<div class="c"><h3>${esc(c)}</h3>`+S.d.pack.filter(x=>x.cat==c&&(S.open?!isd(x):true)).map(x=>`<div class="r"><input type="checkbox" class="s" style="width:28px;height:28px" data-a="tickpack" data-id="${x.id}" ${isd(x)?"checked":""}>
- <span class="${isd(x)?"done":""}">${esc(x.text)}</span><select class="s" style="width:auto;max-width:130px" data-c="pack" data-f="who" data-id="${x.id}" title="Wer bringt das mit?"><option value="">Alle</option>${S.d.crew.map(p=>`<option value="${p.id}" ${x.who==p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select><button class="s x" data-a="delpack" data-id="${x.id}">✕</button></div>`).join("")+`</div>`).join("")},
+ <div class="c"><div class="r"><input id="pk_t" placeholder="Neuer Gegenstand"><select id="pk_c">${catList("pack",PACKCATS).map(c=>`<option>${esc(c)}</option>`).join("")}</select></div>
+ <div class="r"><select id="pk_w"><option value="">Alle bringen selbst mit</option>${S.d.crew.map(p=>`<option value="${p.id}">${esc(p.name)} bringt mit</option>`).join("")}</select><button class="s p" data-a="addpack">+</button></div>${S.admin?`<div class="r"><input id="pk_nc" placeholder="Neue Kategorie (Admin)"><button class="s" data-a="addcat" data-k="pack">Anlegen</button></div>`:""}</div>`+
+ cats.map(c=>`<div class="c"><h3>${hy(esc(c))}</h3>`+S.d.pack.filter(x=>x.cat==c&&(S.open?!isd(x):true)).map(x=>`<div class="r"><input type="checkbox" class="s" style="width:28px;height:28px" data-a="tickpack" data-id="${x.id}" ${isd(x)?"checked":""}>
+ <span class="${isd(x)?"done":""}">${hy(esc(x.text))}</span><select class="s" style="width:auto;max-width:130px" data-c="pack" data-f="who" data-id="${x.id}" title="Wer bringt das mit?"><option value="">Alle</option>${S.d.crew.map(p=>`<option value="${p.id}" ${x.who==p.id?"selected":""}>${esc(p.name)}</option>`).join("")}</select><button class="s x" data-a="delpack" data-id="${x.id}">✕</button></div>`).join("")+`</div>`).join("")},
 set(){const a=S.admin;
  return `<div class="c"><h3>Einstellungen</h3><small class="mu">Trip: ${esc(S.code)} · ${a?"🛡️ Admin":"Crew"}${S.me?" · "+esc(nm(S.me)):""}</small>
  <button class="blk" data-a="logout">Person wechseln</button><button class="blk" data-a="leave">Trip verlassen</button>${a?`<button class="blk" data-a="adminoff">Als Admin abmelden</button>`:""}</div>`+
@@ -231,26 +236,27 @@ set(){const a=S.admin;
 check(){const L0=S.cl||"Übernahme",all=S.d.checks.filter(x=>(x.list||"Übernahme")==L0),cats=[...new Set(all.map(c=>c.cat))],tot=all.length,ok=all.filter(c=>c.done).length;
  return `<div class="c"><div class="r"><button class="${L0=="Übernahme"?"p":""}" data-a="cl" data-v="Übernahme">Übernahme</button><button class="${L0=="Rückgabe"?"p":""}" data-a="cl" data-v="Rückgabe">Rückgabe</button></div>
  <b>Boots${L0.toLowerCase()}: ${ok}/${tot}</b><div class="bar"><i style="width:${tot?ok/tot*100:0}%"></i></div>
- <div class="r"><button data-a="defects">${S.onlyDef?"Alle zeigen":"Nur Mängel"}</button><button data-a="exportdef">Export</button></div></div>
+ <div class="r"><button data-a="ckall" data-v="0">Alle zu</button><button data-a="ckall" data-v="1">Alle auf</button><button data-a="defects">${S.onlyDef?"Alle zeigen":"Nur Mängel"}</button><button data-a="exportdef">Export</button></div></div>
  <div class="c"><div class="r"><input id="ck_t" placeholder="Neuer Punkt"><input id="ck_c" placeholder="Kategorie" value="Sonstiges"><button class="s p" data-a="addcheck">+</button></div></div>`+
  cats.map(c=>{const it=all.filter(x=>x.cat==c),sh=it.filter(x=>!S.onlyDef||x.status=="Mangel"||x.status=="Fehlt");if(!sh.length)return"";
- return `<div class="c"><h3>${esc(c)} <small class="mu">${it.filter(x=>x.done).length}/${it.length}</small></h3>`+sh.map(x=>`
+ return `<details class="c" data-oc="ck_${esc(c)}" ${S.oc&&S.oc["ck_"+c]===false?"":"open"}><summary><b>${hy(esc(c))}</b> <small class="mu">${it.filter(x=>x.done).length}/${it.length}</small></summary>`+sh.map(x=>`
  <div class="r"><button class="s cb ok${x.status=="OK"||(x.done&&!x.status)?" on":""}" data-a="ckok" data-id="${x.id}" title="In Ordnung">✓</button><button class="s cb no${x.status=="Mangel"||x.status=="Fehlt"?" on":""}" data-a="ckno" data-id="${x.id}" title="Nicht in Ordnung">✗</button>
- <span class="${x.status=="OK"||(x.done&&!x.status)?"done":""}">${esc(x.text)}</span>
+ <span class="${x.status=="OK"||(x.done&&!x.status)?"done":""}">${hy(esc(x.text))}</span>
  ${x.std?"":`<button class="s" data-a="delcheck" data-id="${x.id}" title="Punkt löschen">🗑</button>`}</div>
- <input data-f="note" data-id="${x.id}" placeholder="Anmerkung" value="${esc(x.note)}">${who(x)}`).join("")+`</div>`}).join("")},
-shop(){const cats=[...new Set(S.d.shop.map(x=>x.cat||"Sonstiges"))].sort((a,b)=>a.localeCompare(b,"de"));
- return `<div class="c"><div class="r"><input id="s_t" placeholder="Artikel"><input id="s_q" placeholder="Menge" style="max-width:90px"></div><div class="r"><input id="s_c" list="catlist" placeholder="Kategorie" value="Sonstiges"><button class="s p" data-a="addshop">+</button></div>
- <datalist id="catlist">${["Frühstück","Getränke","Snacks","Obst & Gemüse","Sonstiges"].map(c=>`<option value="${c}">`).join("")}</datalist>
+ <input data-f="note" data-id="${x.id}" placeholder="Anmerkung" value="${esc(x.note)}">${who(x)}`).join("")+`</details>`}).join("")},
+shop(){const cl=catList("shop",SHOPCATS),l=S.d.shop.slice().sort((a,b)=>(a.done|0)-(b.done|0)||String(a.text).localeCompare(String(b.text),"de"));
+ return `<div class="c"><div class="r"><input id="s_t" placeholder="Artikel"><input id="s_q" placeholder="Menge (z. B. 2 Stk)" style="max-width:140px"></div>
+ <div class="r"><select id="s_c">${cl.map(c=>`<option>${esc(c)}</option>`).join("")}</select><button class="s p" data-a="addshop">+</button></div>
+ ${S.admin?`<div class="r"><input id="s_nc" placeholder="Neue Kategorie (Admin)"><button class="s" data-a="addcat" data-k="shop">Anlegen</button></div>`:""}
  <div class="r"><button data-a="exportshop">Als Text kopieren</button><button class="x" data-a="clearshop">Erledigte löschen</button></div></div>`+
- cats.map(c=>`<div class="c"><h3>${esc(c)}</h3>`+S.d.shop.filter(x=>(x.cat||"Sonstiges")==c).sort((a,b)=>(a.done|0)-(b.done|0)).map(x=>`<div class="r"><input type="checkbox" class="s" style="width:28px;height:28px" data-a="tickshop" data-id="${x.id}" ${x.done?"checked":""}>
- <span class="${x.done?"done":""}">${esc(x.qty)} ${esc(x.text)}<br>${who(x)}</span>
- ${x.done?`<input id="pay_${x.id}" type="number" step="0.01" placeholder="€" style="max-width:80px"><button class="s" data-a="pay" data-id="${x.id}">💶</button>`:""}</div>`).join("")+`</div>`).join("")},
+ l.map(x=>`<div class="c r"><input type="checkbox" class="s" style="width:28px;height:28px" data-a="tickshop" data-id="${x.id}" ${x.done?"checked":""}>
+ <span class="${x.done?"done":""}">${esc(x.qty)} ${hy(esc(x.text))} <small class="mu">– ${hy(esc(x.cat||"Sonstiges"))}</small><br>${who(x)}</span>
+ ${x.done?`<input id="pay_${x.id}" type="number" step="0.01" placeholder="€" style="max-width:80px"><button class="s" data-a="pay" data-id="${x.id}">💶</button>`:""}</div>`).join("")},
 map(){return `<div id="map"></div><div class="c"><b>Heute Abend bin ich hier</b>
  <input id="st_n" placeholder="Hafen / Ankerplatz"><input id="st_note" placeholder="Notiz"><input id="st_d" type="date" value="${new Date().toISOString().slice(0,10)}">
  <div class="r"><button data-a="gps" class="p">📍 GPS</button><button data-a="tapmap">Auf Karte tippen</button></div></div>
  <div class="c"><b>Stopps</b> <span class="mu">${nm2()}</span>`+S.d.stops.slice().sort((a,b)=>a.date>b.date?1:-1).map((s,i)=>`<div class="r"><span>${i+1}. ${esc(s.date)} – ${esc(s.name)} <small>${esc(s.note)}</small></span><button class="s x" data-a="delstop" data-id="${s.id}">✕</button></div>`).join("")+`</div>`},
-cost(){const bal=balances(S.d.exp,S.d.crew),tot=S.d.exp.reduce((a,e)=>a+e.cents,0),bud=(S.d.meta[0]||{}).budget*100||0;
+cost(){const bal=balances(S.d.exp,S.d.crew),tot=S.d.exp.reduce((a,e)=>a+e.cents,0),bud=(MM()).budget*100||0;
  const opts=S.d.crew.map(p=>`<option value="${p.id}" ${p.id==S.me?"selected":""}>${esc(p.name)}</option>`).join("");
  const pe={};S.d.exp.forEach(e=>pe[e.cat]=(pe[e.cat]||0)+e.cents);
  return `<div class="c"><h3>Ausgabe erfassen</h3><input id="e_d" placeholder="Beschreibung"><div class="r"><input id="e_a" type="number" step="0.01" placeholder="Betrag €"><select id="e_c">${["Charter","Kaution","Hafengebühren","Diesel/Gas","Verpflegung","Restaurant","Anreise","Sonstiges"].map(c=>`<option>${c}</option>`).join("")}</select></div>
@@ -331,7 +337,12 @@ document.addEventListener("click",async e=>{const t=e.target.closest("[data-tab]
  else if(a=="cl"){S.cl=t.dataset.v;render()}
  else if(a=="defects"){S.onlyDef=!S.onlyDef;render()}
  else if(a=="exportdef")dl("Maengel.txt",S.d.checks.filter(c=>(c.list||"Übernahme")==(S.cl||"Übernahme")&&(c.status=="Mangel"||c.status=="Fehlt")).map(c=>`[${c.status}] ${c.cat}: ${c.text} – ${c.note||""}`).join("\n")||"Keine Mängel");
- else if(a=="addshop"&&v("#s_t")){add("shop",{text:v("#s_t"),qty:v("#s_q"),cat:v("#s_c"),done:false})}
+ else if(a=="addshop"&&v("#s_t")){const t0=v("#s_t"),q0=v("#s_q"),c=v("#s_c"),m=q0.match(/^(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|EL|TL|Stk|Dosen|Dose|Pck|Bund)?\.?\s*$/i);
+  if(m){const q=parseFloat(m[1].replace(",",".")),u=m[2]?UN[m[2].toLowerCase()]:"",x=S.d.shop.find(y=>!y.done&&y.text.toLowerCase()==t0.toLowerCase()&&(y.u||"")==u&&y.q!=null);
+   if(x)upd("shop",x.id,{q:x.q+q,qty:qs(x.q+q,u),cat:(x.cat||"").includes(c)?x.cat:(x.cat&&x.cat!="Rezept"?x.cat+", ":"")+c});else add("shop",{text:t0,q,u,qty:qs(q,u),cat:c,done:false})}
+  else add("shop",{text:t0,qty:q0,cat:c,done:false})}
+ else if(a=="addcat"){if(!S.admin)return toast("Nur der Admin kann Kategorien anlegen");const k=t.dataset.k,n=v(k=="shop"?"#s_nc":"#pk_nc");if(!n)return;if(catList(k,k=="shop"?SHOPCATS:PACKCATS).includes(n))return toast("Diese Kategorie gibt es schon");upd("meta",k+"cats",{list:[...((S.d.meta.find(x=>x.id==k+"cats")||{}).list||[]),n]});toast("Kategorie angelegt")}
+ else if(a=="ckall"){const L0=S.cl||"Übernahme";S.oc=S.oc||{};new Set(S.d.checks.filter(x=>(x.list||"Übernahme")==L0).map(x=>x.cat)).forEach(c=>S.oc["ck_"+c]=t.dataset.v=="1");render()}
  else if(a=="tickshop")upd("shop",id,{done:t.checked});
  else if(a=="clearshop")S.d.shop.filter(x=>x.done).forEach(x=>del("shop",x.id));
  else if(a=="exportshop"){const g={};S.d.shop.filter(x=>!x.done).forEach(x=>{const c=x.cat||"Sonstiges";(g[c]=g[c]||[]).push("- "+x.qty+" "+x.text)});navigator.clipboard.writeText(Object.entries(g).map(([c,l])=>c+":\n"+l.join("\n")).join("\n\n")).then(()=>toast("Kopiert"))}
